@@ -1,0 +1,205 @@
+// MealFlow database schema (Phase 1: corporate customers only)
+// Money is stored as DECIMAL(12,2). Dates without time (order day, billing period) use DATE.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+}
+
+// ---------- Enums ----------
+
+enum MealCategory {
+  BREAKFAST
+  TEA
+  LUNCH
+  EVENING_SNACKS
+  OTHERS
+}
+
+enum OrderStatus {
+  PENDING
+  CONFIRMED
+  DELIVERED
+  CANCELLED
+}
+
+enum BillingCycle {
+  DAILY
+  WEEKLY
+  MONTHLY
+}
+
+enum InvoiceStatus {
+  UNPAID
+  PARTIALLY_PAID
+  PAID
+}
+
+enum PaymentMethod {
+  CASH
+  UPI
+  BANK_TRANSFER
+  CHEQUE
+  OTHER
+}
+
+// ---------- Models ----------
+
+model Admin {
+  id           Int      @id @default(autoincrement())
+  name         String   @db.VarChar(100)
+  email        String   @unique @db.VarChar(191)
+  passwordHash String   @db.VarChar(255)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+}
+
+model Company {
+  id             Int          @id @default(autoincrement())
+  name           String       @unique @db.VarChar(191)
+  contactPerson  String       @db.VarChar(100)
+  phone          String       @db.VarChar(20)
+  email          String?      @db.VarChar(191)
+  address        String?      @db.Text
+  billingAddress String?      @db.Text
+  gstNumber      String?      @db.VarChar(15)
+  billingCycle   BillingCycle @default(MONTHLY)
+  // Amount the company already owed before MealFlow started (positive = they owe us)
+  openingBalance Decimal      @default(0) @db.Decimal(12, 2)
+  isActive       Boolean      @default(true)
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  orders   Order[]
+  invoices Invoice[]
+  payments Payment[]
+
+  @@index([isActive])
+}
+
+model FoodItem {
+  id        Int          @id @default(autoincrement())
+  name      String       @db.VarChar(100)
+  category  MealCategory
+  price     Decimal      @db.Decimal(10, 2)
+  isActive  Boolean      @default(true)
+  createdAt DateTime     @default(now())
+  updatedAt DateTime     @updatedAt
+
+  orderItems   OrderItem[]
+  invoiceItems InvoiceItem[]
+
+  @@unique([name, category])
+  @@index([category, isActive])
+}
+
+model Order {
+  id          Int         @id @default(autoincrement())
+  orderNumber String      @unique @db.VarChar(30)
+  companyId   Int
+  orderDate   DateTime    @db.Date
+  status      OrderStatus @default(PENDING)
+  totalAmount Decimal     @default(0) @db.Decimal(12, 2)
+  notes       String?     @db.Text
+  deliveredAt DateTime?
+  // Set when the order is billed. One order can sit on at most one invoice,
+  // so it can never be billed twice. A non-null invoiceId also locks the order.
+  invoiceId   Int?
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+
+  company Company     @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  invoice Invoice?    @relation(fields: [invoiceId], references: [id], onDelete: Restrict)
+  items   OrderItem[]
+
+  @@index([companyId, orderDate])
+  @@index([status, orderDate])
+  @@index([companyId, status, invoiceId])
+  @@index([invoiceId])
+}
+
+model OrderItem {
+  id         Int     @id @default(autoincrement())
+  orderId    Int
+  foodItemId Int
+  // Snapshot of the menu at order time, so later price changes never alter old orders or bills
+  itemName   String  @db.VarChar(100)
+  unitPrice  Decimal @db.Decimal(10, 2)
+  quantity   Int
+  lineTotal  Decimal @db.Decimal(12, 2)
+
+  order    Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  foodItem FoodItem @relation(fields: [foodItemId], references: [id], onDelete: Restrict)
+
+  @@unique([orderId, foodItemId])
+  @@index([foodItemId])
+}
+
+model Invoice {
+  id            Int           @id @default(autoincrement())
+  invoiceNumber String        @unique @db.VarChar(30)
+  companyId     Int
+  invoiceDate   DateTime      @db.Date
+  periodStart   DateTime      @db.Date
+  periodEnd     DateTime      @db.Date
+  subtotal      Decimal       @db.Decimal(12, 2)
+  // Equals subtotal until GST is decided
+  totalAmount   Decimal       @db.Decimal(12, 2)
+  status        InvoiceStatus @default(UNPAID)
+  notes         String?       @db.Text
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+
+  company Company       @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  items   InvoiceItem[]
+  orders  Order[]
+
+  // The same company cannot be billed twice for the exact same period
+  @@unique([companyId, periodStart, periodEnd])
+  @@index([companyId, invoiceDate])
+  @@index([status])
+}
+
+model InvoiceItem {
+  id          Int     @id @default(autoincrement())
+  invoiceId   Int
+  foodItemId  Int?
+  description String  @db.VarChar(150)
+  unitPrice   Decimal @db.Decimal(10, 2)
+  quantity    Int
+  lineTotal   Decimal @db.Decimal(12, 2)
+
+  invoice  Invoice   @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  foodItem FoodItem? @relation(fields: [foodItemId], references: [id], onDelete: SetNull)
+
+  @@index([invoiceId])
+  @@index([foodItemId])
+}
+
+// Payments are recorded against the company account (lump sums), not a single invoice.
+// Company balance = openingBalance + sum(invoice totals) - sum(payments).
+model Payment {
+  id          Int           @id @default(autoincrement())
+  companyId   Int
+  amount      Decimal       @db.Decimal(12, 2)
+  paymentDate DateTime      @db.Date
+  method      PaymentMethod
+  reference   String?       @db.VarChar(100)
+  notes       String?       @db.Text
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Restrict)
+
+  @@index([companyId, paymentDate])
+}
+
+// Gap-free counters for invoice and order numbers (e.g. key "INV-2026" -> 42).
+// Incremented inside the same transaction that creates the record.
+model Sequence {
+  key   String @id @db.VarChar(30)
+  value Int    @default(0)
+}
