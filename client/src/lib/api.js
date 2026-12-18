@@ -38,3 +38,10 @@ export function errorMessage(err, fallback = "Something went wrong") {
   if (err.request && !err.response) return "Cannot reach the server. Is the API running?";
   return fallback;
 }
+
+// Turns the API's validation details into { field: message } for showing under form fields
+export function fieldErrors(err) {
+  const details = err?.response?.data?.details;
+  if (!Array.isArray(details)) return {};
+  return Object.fromEntries(details.map((d) => [d.field, d.message]));
+}

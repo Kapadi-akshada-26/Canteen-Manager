@@ -1,0 +1,14 @@
+import { Router } from "express";
+import { validate } from "../../middleware/validate.js";
+import { idParam } from "../../utils/validators.js";
+import { foodItemBody, foodItemListQuery, foodItemStatusBody } from "./food-items.schema.js";
+import * as c from "./food-items.controller.js";
+
+const router = Router();
+
+router.get("/", validate({ query: foodItemListQuery }), c.listFoodItems);
+router.post("/", validate({ body: foodItemBody }), c.createFoodItem);
+router.put("/:id", validate({ params: idParam, body: foodItemBody }), c.updateFoodItem);
+router.patch("/:id/status", validate({ params: idParam, body: foodItemStatusBody }), c.setFoodItemStatus);
+
+export default router;
