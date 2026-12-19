@@ -13,10 +13,15 @@ const envSchema = z.object({
 const parsed = envSchema.safeParse(process.env);
 
 if (!parsed.success) {
-  console.error("Invalid environment variables in server/.env:");
+  console.error("Invalid environment variables (server/.env locally, Environment settings on Render):");
   for (const issue of parsed.error.issues) {
     console.error(`  - ${issue.path.join(".")}: ${issue.message}`);
   }
+  process.exit(1);
+}
+
+if (parsed.data.NODE_ENV === "production" && !process.env.CLIENT_URL) {
+  console.error("CLIENT_URL must be set in production to the website's address, e.g. https://mealflow.vercel.app");
   process.exit(1);
 }
 

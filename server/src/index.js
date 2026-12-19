@@ -7,7 +7,7 @@ async function start() {
     await prisma.$queryRaw`SELECT 1`;
     console.log("Connected to MySQL");
   } catch (err) {
-    console.error("Could not connect to MySQL. Check DATABASE_URL in server/.env and that the MySQL80 service is running.");
+    console.error("Could not connect to the database. Check DATABASE_URL (server/.env on your PC, Environment on Render) and that the database is running.");
     console.error(err.message);
     process.exit(1);
   }

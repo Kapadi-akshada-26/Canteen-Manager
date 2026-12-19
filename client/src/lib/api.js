@@ -35,7 +35,7 @@ api.interceptors.response.use(
 // Turns an Axios error into a message that can be shown to the user
 export function errorMessage(err, fallback = "Something went wrong") {
   if (err.response?.data?.message) return err.response.data.message;
-  if (err.request && !err.response) return "Cannot reach the server. Is the API running?";
+  if (err.request && !err.response) return "Cannot reach the server. If it was asleep it can take up to a minute to start: wait and try again.";
   return fallback;
 }
 
