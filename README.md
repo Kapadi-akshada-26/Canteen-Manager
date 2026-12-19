@@ -48,7 +48,7 @@ In development the client forwards `/api` requests to the server, so no extra co
 | `npm run db:deploy` | Apply existing migrations (production) |
 | `npm run db:seed` | Create the admin from `ADMIN_*` in `.env` (skips if it exists) |
 | `npm run db:studio` | Browse the database in Prisma Studio |
-| `npm test` | Run the 31 API tests against a throw-away `TEST_DATABASE_URL` database (see DEPLOY.md) |
+| `npm test` | Run the 32 API tests against a throw-away `TEST_DATABASE_URL` database (see DEPLOY.md) |
 
 ## API
 
