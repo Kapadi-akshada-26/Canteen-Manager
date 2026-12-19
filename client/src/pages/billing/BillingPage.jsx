@@ -3,9 +3,9 @@ import { FilePlus2, X } from "lucide-react";
 import { useFetch } from "@/hooks/useFetch";
 import { INVOICE_STATUSES, formatCurrency, formatDate } from "@/lib/format";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Card } from "@/components/ui/card";
+import DateRangeFilter from "@/components/DateRangeFilter";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { EmptyState, ErrorState, InvoiceStatusBadge, LoadingState, PageHeader, Pagination, StatCard } from "@/components/common";
 
@@ -20,12 +20,18 @@ export default function BillingPage() {
   const { data, loading, error, reload } = useFetch("/invoices", query);
   const companies = useFetch("/companies").data?.companies ?? [];
 
+  // Uses the latest URL params, so two quick changes (e.g. From then To) both stick
   function setFilter(key, value) {
-    const next = new URLSearchParams(params);
-    if (value) next.set(key, value);
-    else next.delete(key);
-    next.delete("page");
-    setParams(next, { replace: true });
+    setParams(
+      (prev) => {
+        const next = new URLSearchParams(prev);
+        if (value) next.set(key, value);
+        else next.delete(key);
+        next.delete("page");
+        return next;
+      },
+      { replace: true },
+    );
   }
   const hasFilters = FILTERS.some((k) => params.get(k));
   const invoices = data?.invoices ?? [];
@@ -55,7 +61,7 @@ export default function BillingPage() {
       )}
 
       <Card className="gap-0 py-0">
-        <div className="grid gap-3 border-b p-4 sm:grid-cols-2 lg:grid-cols-5">
+        <div className="grid gap-3 border-b p-4 sm:grid-cols-2 lg:grid-cols-4">
           <NativeSelect value={params.get("companyId") ?? ""} onChange={(e) => setFilter("companyId", e.target.value)} aria-label="Company">
             <option value="">All companies</option>
             {companies.map((c) => (
@@ -72,8 +78,13 @@ export default function BillingPage() {
               </option>
             ))}
           </NativeSelect>
-          <Input type="date" aria-label="Invoice date from" value={params.get("from") ?? ""} onChange={(e) => setFilter("from", e.target.value)} />
-          <Input type="date" aria-label="Invoice date to" value={params.get("to") ?? ""} onChange={(e) => setFilter("to", e.target.value)} />
+          <DateRangeFilter
+            className="sm:col-span-2"
+            from={params.get("from") ?? ""}
+            to={params.get("to") ?? ""}
+            onFrom={(v) => setFilter("from", v)}
+            onTo={(v) => setFilter("to", v)}
+          />
           {hasFilters && (
             <Button variant="ghost" onClick={() => setParams({}, { replace: true })}>
               <X /> Clear filters
