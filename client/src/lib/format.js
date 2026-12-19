@@ -59,3 +59,49 @@ export const STATUS_TRANSITIONS = {
   DELIVERED: ["CONFIRMED"],
   CANCELLED: ["PENDING"],
 };
+
+export const INVOICE_STATUSES = [
+  { value: "UNPAID", label: "Unpaid", variant: "danger" },
+  { value: "PARTIALLY_PAID", label: "Partially paid", variant: "warning" },
+  { value: "PAID", label: "Paid", variant: "success" },
+];
+export const invoiceStatusInfo = (v) => INVOICE_STATUSES.find((s) => s.value === v) ?? { label: v, variant: "muted" };
+
+export const PAYMENT_METHODS = [
+  { value: "CASH", label: "Cash" },
+  { value: "UPI", label: "UPI" },
+  { value: "BANK_TRANSFER", label: "Bank transfer" },
+  { value: "CHEQUE", label: "Cheque" },
+  { value: "OTHER", label: "Other" },
+];
+export const methodLabel = (v) => PAYMENT_METHODS.find((m) => m.value === v)?.label ?? v;
+
+// ----- Billing periods (all as "YYYY-MM-DD" strings in local time) -----
+const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+const parse = (s) => {
+  const [y, m, d] = s.split("-").map(Number);
+  return new Date(y, m - 1, d);
+};
+
+// The billing period containing `dateStr` for a cycle. Weeks run Monday to Sunday.
+export function periodFor(cycle, dateStr) {
+  const d = parse(dateStr);
+  if (cycle === "DAILY") return { start: dateStr, end: dateStr };
+  if (cycle === "WEEKLY") {
+    const offset = (d.getDay() + 6) % 7; // days since Monday
+    const start = new Date(d.getFullYear(), d.getMonth(), d.getDate() - offset);
+    const end = new Date(start.getFullYear(), start.getMonth(), start.getDate() + 6);
+    return { start: iso(start), end: iso(end) };
+  }
+  const start = new Date(d.getFullYear(), d.getMonth(), 1);
+  const end = new Date(d.getFullYear(), d.getMonth() + 1, 0);
+  return { start: iso(start), end: iso(end) };
+}
+
+// The most recent complete period before today (e.g. last month for monthly billing)
+export function previousPeriod(cycle) {
+  const today = parse(todayISO());
+  if (cycle === "DAILY") return periodFor(cycle, iso(new Date(today.getFullYear(), today.getMonth(), today.getDate() - 1)));
+  if (cycle === "WEEKLY") return periodFor(cycle, iso(new Date(today.getFullYear(), today.getMonth(), today.getDate() - 7)));
+  return periodFor(cycle, iso(new Date(today.getFullYear(), today.getMonth() - 1, 1)));
+}

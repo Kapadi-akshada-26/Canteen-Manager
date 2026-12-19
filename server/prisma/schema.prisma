@@ -146,19 +146,28 @@ model Invoice {
   periodStart   DateTime      @db.Date
   periodEnd     DateTime      @db.Date
   subtotal      Decimal       @db.Decimal(12, 2)
-  // Equals subtotal until GST is decided
+  // Optional GST, chosen per invoice. Split equally into CGST and SGST (intra-state).
+  gstEnabled    Boolean       @default(false)
+  gstRate       Decimal       @default(0) @db.Decimal(5, 2)
+  cgstAmount    Decimal       @default(0) @db.Decimal(12, 2)
+  sgstAmount    Decimal       @default(0) @db.Decimal(12, 2)
+  // subtotal + CGST + SGST
   totalAmount   Decimal       @db.Decimal(12, 2)
+  // Sum of payments recorded against this invoice; kept in step inside each payment transaction
+  amountPaid    Decimal       @default(0) @db.Decimal(12, 2)
   status        InvoiceStatus @default(UNPAID)
   notes         String?       @db.Text
   createdAt     DateTime      @default(now())
   updatedAt     DateTime      @updatedAt
 
-  company Company       @relation(fields: [companyId], references: [id], onDelete: Restrict)
-  items   InvoiceItem[]
-  orders  Order[]
+  company  Company       @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  items    InvoiceItem[]
+  orders   Order[]
+  payments Payment[]
 
-  // The same company cannot be billed twice for the exact same period
-  @@unique([companyId, periodStart, periodEnd])
+  // Several invoices may cover overlapping dates (e.g. a late delivery billed separately);
+  // double billing is prevented by Order.invoiceId, not by the period.
+  @@index([companyId, periodStart, periodEnd])
   @@index([companyId, invoiceDate])
   @@index([status])
 }
@@ -179,11 +188,13 @@ model InvoiceItem {
   @@index([foodItemId])
 }
 
-// Payments are recorded against the company account (lump sums), not a single invoice.
+// A payment is made against one invoice (companies pay their monthly bill, possibly in parts).
+// A payment with no invoice settles the company's opening balance.
 // Company balance = openingBalance + sum(invoice totals) - sum(payments).
 model Payment {
   id          Int           @id @default(autoincrement())
   companyId   Int
+  invoiceId   Int?
   amount      Decimal       @db.Decimal(12, 2)
   paymentDate DateTime      @db.Date
   method      PaymentMethod
@@ -192,9 +203,12 @@ model Payment {
   createdAt   DateTime      @default(now())
   updatedAt   DateTime      @updatedAt
 
-  company Company @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  company Company  @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  invoice Invoice? @relation(fields: [invoiceId], references: [id], onDelete: Restrict)
 
   @@index([companyId, paymentDate])
+  @@index([invoiceId])
+  @@index([paymentDate])
 }
 
 // Gap-free counters for invoice and order numbers (e.g. key "INV-2026" -> 42).

@@ -43,7 +43,8 @@ In development the client forwards `/api` requests to the server, so no extra co
 | --- | --- |
 | `npm run dev` | Start the API and restart on file changes |
 | `npm start` | Start the API (production) |
-| `npm run db:migrate` | Create and apply a migration after editing `prisma/schema.prisma` |
+| `npm run db:migrate` | Apply migrations / create one after editing `prisma/schema.prisma` |
+| `npx prisma generate` | Rebuild the Prisma client. Run after every migrate (Prisma 7 no longer does it automatically) |
 | `npm run db:deploy` | Apply existing migrations (production) |
 | `npm run db:seed` | Create the admin from `ADMIN_*` in `.env` (skips if it exists) |
 | `npm run db:studio` | Browse the database in Prisma Studio |
@@ -65,6 +66,13 @@ In development the client forwards `/api` requests to the server, so no extra co
 | GET / POST | `/api/orders` | Bearer | List (`companyId`, `status`, `billed`, `from`, `to`, `search`, `page`) / create |
 | GET / PUT | `/api/orders/:id` | Bearer | Details / edit (not when billed or cancelled) |
 | PATCH | `/api/orders/:id/status` | Bearer | `{ status }`, blocked once billed |
+| GET | `/api/invoices/preview` | Bearer | What an invoice would contain (`companyId`, `periodStart`, `periodEnd`, `gstEnabled`, `gstRate`) |
+| GET / POST | `/api/invoices` | Bearer | List (`companyId`, `status`, `open`, `from`, `to`) / generate |
+| GET / DELETE | `/api/invoices/:id` | Bearer | Details / delete (only without payments; orders become unbilled) |
+| GET / POST | `/api/payments` | Bearer | List (`companyId`, `invoiceId`, `method`, `from`, `to`) / record |
+| DELETE | `/api/payments/:id` | Bearer | Remove a payment entered by mistake |
+| GET | `/api/companies/:id/ledger` | Bearer | Opening balance, invoices and payments with running balance |
+| GET | `/api/companies/:id/payables` | Bearer | Open invoices and opening balance still due |
 
 Order status changes: Pending → Confirmed / Delivered / Cancelled; Confirmed → Pending / Delivered / Cancelled; Delivered → Confirmed (undo); Cancelled → Pending (restore).
 
@@ -74,12 +82,14 @@ See `server/prisma/schema.prisma`. Key rules:
 
 - **Price snapshot:** each order item stores the item name and unit price at order time, so menu price changes never change old orders or bills.
 - **No double billing:** an order has a single `invoiceId`. Once set, the order is billed and locked against edits and cancellation.
-- **Company ledger:** payments are recorded against the company. Balance = opening balance + invoice totals − payments.
-- **One billing cycle per company** (daily, weekly or monthly). Invoices take only unbilled delivered orders, and a company cannot get two invoices for the same period.
+- **Invoices** take only delivered orders in the period that are not billed yet. A late delivery can go on a second invoice for the same period without double billing.
+- **GST is optional per invoice** (checkbox and rate), split equally into CGST and SGST.
+- **Payments** are made against a specific invoice (partial payments allowed, never more than what is due, enforced in one SQL statement so two payments at once can't overpay). A payment without an invoice settles the opening balance.
+- **Company ledger:** balance = opening balance + invoice totals − payments.
+- **Billing cycle per company** (daily, weekly or monthly) pre-selects the invoice period.
 - **Money** is `DECIMAL(12,2)`. Order and billing dates are `DATE`.
 - **Categories** are a fixed enum: Breakfast, Tea, Lunch, Evening Snacks, Others.
 
-Pending decisions: GST on invoices, and whether payments are also allocated to specific invoices.
 
 ## Progress
 
@@ -87,6 +97,6 @@ Pending decisions: GST on invoices, and whether payments are also allocated to s
 - [x] Milestone 2: backend foundation (server, env validation, Prisma schema, auth, error handling)
 - [x] Milestone 3: frontend foundation (layout, sidebar, login, protected routes)
 - [x] Milestone 4: companies, menu, orders
-- [ ] Milestone 5: billing, ledger, payments
+- [x] Milestone 5: billing, ledger, payments
 - [ ] Milestone 6: PDF invoices, dashboard, reports
 - [ ] Milestone 7: testing and deployment

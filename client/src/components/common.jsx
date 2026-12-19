@@ -1,6 +1,6 @@
 import { Loader2, AlertCircle, Inbox } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
-import { statusInfo } from "@/lib/format";
+import { invoiceStatusInfo, statusInfo } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 export function PageHeader({ title, description, actions }) {
@@ -57,6 +57,38 @@ export function ActiveBadge({ active }) {
 export function OrderStatusBadge({ status }) {
   const s = statusInfo(status);
   return <Badge variant={s.variant}>{s.label}</Badge>;
+}
+
+export function InvoiceStatusBadge({ status }) {
+  const s = invoiceStatusInfo(status);
+  return <Badge variant={s.variant}>{s.label}</Badge>;
+}
+
+export function Pagination({ pagination, onPage }) {
+  if (!pagination || pagination.pages <= 1) return null;
+  return (
+    <div className="flex items-center justify-between border-t px-4 py-3 text-sm">
+      <span className="text-muted-foreground">
+        Page {pagination.page} of {pagination.pages}
+      </span>
+      <div className="flex gap-2">
+        <button
+          className="rounded-md border bg-card px-3 py-1.5 font-medium shadow-xs hover:bg-muted disabled:opacity-50"
+          disabled={pagination.page <= 1}
+          onClick={() => onPage(pagination.page - 1)}
+        >
+          Previous
+        </button>
+        <button
+          className="rounded-md border bg-card px-3 py-1.5 font-medium shadow-xs hover:bg-muted disabled:opacity-50"
+          disabled={pagination.page >= pagination.pages}
+          onClick={() => onPage(pagination.page + 1)}
+        >
+          Next
+        </button>
+      </div>
+    </div>
+  );
 }
 
 export function FieldError({ message }) {

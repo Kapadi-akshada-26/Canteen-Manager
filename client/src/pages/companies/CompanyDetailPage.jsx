@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { ArrowLeft, Pencil, Plus, Power } from "lucide-react";
+import { ArrowLeft, FilePlus2, Pencil, Plus, Power, Wallet } from "lucide-react";
 import { toast } from "sonner";
 import { api, errorMessage } from "@/lib/api";
 import { useFetch } from "@/hooks/useFetch";
@@ -18,6 +18,8 @@ import {
   StatCard,
 } from "@/components/common";
 import CompanyFormDialog from "@/components/companies/CompanyFormDialog";
+import CompanyLedger from "@/components/companies/CompanyLedger";
+import RecordPaymentDialog from "@/components/billing/RecordPaymentDialog";
 
 function Detail({ label, children }) {
   return (
@@ -32,6 +34,8 @@ export default function CompanyDetailPage() {
   const { id } = useParams();
   const { data, loading, error, reload } = useFetch(`/companies/${id}`);
   const [editing, setEditing] = useState(false);
+  const [paying, setPaying] = useState(false);
+  const [ledgerKey, setLedgerKey] = useState(0);
 
   if (loading && !data) return <LoadingState />;
   if (error) return <ErrorState message={error} onRetry={reload} />;
@@ -69,6 +73,14 @@ export default function CompanyDetailPage() {
             <Button variant="outline" onClick={() => setEditing(true)}>
               <Pencil /> Edit
             </Button>
+            <Button variant="outline" onClick={() => setPaying(true)}>
+              <Wallet /> Record payment
+            </Button>
+            <Button variant="outline" asChild>
+              <Link to={`/billing/new?companyId=${company.id}`}>
+                <FilePlus2 /> Generate invoice
+              </Link>
+            </Button>
             {company.isActive && (
               <Button asChild>
                 <Link to={`/orders/new?companyId=${company.id}`}>
@@ -92,7 +104,12 @@ export default function CompanyDetailPage() {
           value={(s.PENDING?.count ?? 0) + (s.CONFIRMED?.count ?? 0)}
           hint="Pending or confirmed"
         />
-        <StatCard label="Opening balance" value={formatCurrency(company.openingBalance)} hint="Owed before MealFlow" />
+        <StatCard
+          label="Outstanding balance"
+          value={formatCurrency(stats.outstanding)}
+          hint={`Includes opening balance of ${formatCurrency(company.openingBalance)}`}
+          className={Number(stats.outstanding) > 0 ? "border-amber-200" : ""}
+        />
       </div>
 
       <div className="grid gap-6 lg:grid-cols-3">
@@ -152,6 +169,19 @@ export default function CompanyDetailPage() {
         </Card>
       </div>
 
+      <div className="mt-6">
+        <CompanyLedger companyId={company.id} refreshKey={ledgerKey} />
+      </div>
+
+      <RecordPaymentDialog
+        open={paying}
+        onOpenChange={setPaying}
+        companyId={company.id}
+        onSaved={() => {
+          reload();
+          setLedgerKey((k) => k + 1);
+        }}
+      />
       <CompanyFormDialog open={editing} onOpenChange={setEditing} company={company} onSaved={reload} />
     </>
   );
