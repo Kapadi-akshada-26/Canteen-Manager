@@ -56,6 +56,17 @@ In development the client forwards `/api` requests to the server, so no extra co
 | POST | `/api/auth/login` | No | `{ email, password }` → `{ token, admin }` |
 | GET | `/api/auth/me` | Bearer | Current admin |
 | POST | `/api/auth/logout` | Bearer | Client then deletes its token |
+| GET / POST | `/api/companies` | Bearer | List (`search`, `status`) / add |
+| GET / PUT | `/api/companies/:id` | Bearer | Details with order stats / edit |
+| PATCH | `/api/companies/:id/status` | Bearer | `{ isActive }` |
+| GET / POST | `/api/food-items` | Bearer | List (`search`, `category`, `status`) / add |
+| PUT | `/api/food-items/:id` | Bearer | Edit (new price applies to new orders only) |
+| PATCH | `/api/food-items/:id/status` | Bearer | `{ isActive }` |
+| GET / POST | `/api/orders` | Bearer | List (`companyId`, `status`, `billed`, `from`, `to`, `search`, `page`) / create |
+| GET / PUT | `/api/orders/:id` | Bearer | Details / edit (not when billed or cancelled) |
+| PATCH | `/api/orders/:id/status` | Bearer | `{ status }`, blocked once billed |
+
+Order status changes: Pending → Confirmed / Delivered / Cancelled; Confirmed → Pending / Delivered / Cancelled; Delivered → Confirmed (undo); Cancelled → Pending (restore).
 
 ## Database design
 
@@ -75,7 +86,7 @@ Pending decisions: GST on invoices, and whether payments are also allocated to s
 - [x] Milestone 1: environment and project setup
 - [x] Milestone 2: backend foundation (server, env validation, Prisma schema, auth, error handling)
 - [x] Milestone 3: frontend foundation (layout, sidebar, login, protected routes)
-- [ ] Milestone 4: companies, menu, orders
+- [x] Milestone 4: companies, menu, orders
 - [ ] Milestone 5: billing, ledger, payments
 - [ ] Milestone 6: PDF invoices, dashboard, reports
 - [ ] Milestone 7: testing and deployment

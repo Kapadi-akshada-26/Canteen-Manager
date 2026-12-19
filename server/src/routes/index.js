@@ -1,6 +1,10 @@
 import { Router } from "express";
 import { prisma } from "../lib/prisma.js";
+import { requireAuth } from "../middleware/auth.js";
 import authRoutes from "../modules/auth/auth.routes.js";
+import companyRoutes from "../modules/companies/companies.routes.js";
+import foodItemRoutes from "../modules/food-items/food-items.routes.js";
+import orderRoutes from "../modules/orders/orders.routes.js";
 
 const router = Router();
 
@@ -12,6 +16,10 @@ router.get("/health", async (_req, res) => {
 
 router.use("/auth", authRoutes);
 
-// Business modules (companies, menu, orders, billing, payments, reports) are added here, behind requireAuth.
+// Everything below requires a logged-in admin
+router.use("/companies", requireAuth, companyRoutes);
+router.use("/food-items", requireAuth, foodItemRoutes);
+router.use("/orders", requireAuth, orderRoutes);
+// Billing, payments and reports are added here in later milestones
 
 export default router;

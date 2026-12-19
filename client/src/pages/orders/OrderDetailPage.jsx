@@ -1,0 +1,173 @@
+import { useState } from "react";
+import { Link, useParams } from "react-router-dom";
+import { ArrowLeft, Lock, Pencil, Loader2 } from "lucide-react";
+import { toast } from "sonner";
+import { api, errorMessage } from "@/lib/api";
+import { useFetch } from "@/hooks/useFetch";
+import { STATUS_TRANSITIONS, formatCurrency, formatDate, formatDateTime, statusInfo } from "@/lib/format";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { ErrorState, LoadingState, OrderStatusBadge, PageHeader } from "@/components/common";
+
+const ACTION_LABEL = {
+  CONFIRMED: { from: { DELIVERED: "Undo delivery" }, default: "Confirm" },
+  DELIVERED: { default: "Mark delivered" },
+  CANCELLED: { default: "Cancel order" },
+  PENDING: { from: { CANCELLED: "Restore order" }, default: "Back to pending" },
+};
+const ACTION_VARIANT = { DELIVERED: "default", CANCELLED: "destructive" };
+
+export default function OrderDetailPage() {
+  const { id } = useParams();
+  const { data, loading, error, reload } = useFetch(`/orders/${id}`);
+  const [busy, setBusy] = useState(null);
+
+  if (loading && !data) return <LoadingState />;
+  if (error) return <ErrorState message={error} onRetry={reload} />;
+
+  const { order } = data;
+  const locked = Boolean(order.invoiceId);
+  const actions = locked ? [] : STATUS_TRANSITIONS[order.status];
+
+  async function changeStatus(status) {
+    if (status === "CANCELLED" && !window.confirm(`Cancel ${order.orderNumber}? Cancelled orders are never billed.`)) return;
+    setBusy(status);
+    try {
+      await api.patch(`/orders/${order.id}/status`, { status });
+      toast.success(`Order marked ${statusInfo(status).label.toLowerCase()}`);
+      reload();
+    } catch (err) {
+      toast.error(errorMessage(err));
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  return (
+    <>
+      <Link to="/orders" className="mb-3 inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
+        <ArrowLeft className="size-4" /> Orders
+      </Link>
+      <PageHeader
+        title={
+          <span className="flex items-center gap-3">
+            {order.orderNumber} <OrderStatusBadge status={order.status} />
+          </span>
+        }
+        description={
+          <>
+            <Link to={`/companies/${order.company.id}`} className="text-primary hover:underline">
+              {order.company.name}
+            </Link>{" "}
+            · {formatDate(order.orderDate)}
+          </>
+        }
+        actions={
+          <>
+            {!locked && order.status !== "CANCELLED" && (
+              <Button variant="outline" asChild>
+                <Link to={`/orders/${order.id}/edit`}>
+                  <Pencil /> Edit
+                </Link>
+              </Button>
+            )}
+            {actions.map((s) => (
+              <Button
+                key={s}
+                variant={ACTION_VARIANT[s] ?? "outline"}
+                disabled={busy !== null}
+                onClick={() => changeStatus(s)}
+              >
+                {busy === s && <Loader2 className="animate-spin" />}
+                {ACTION_LABEL[s].from?.[order.status] ?? ACTION_LABEL[s].default}
+              </Button>
+            ))}
+          </>
+        }
+      />
+
+      {locked && (
+        <div className="mb-6 flex items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900">
+          <Lock className="size-4" /> Billed on invoice {order.invoice.invoiceNumber}. This order can no longer be changed.
+        </div>
+      )}
+
+      <div className="grid gap-6 lg:grid-cols-3">
+        <Card className="gap-0 pb-0 lg:col-span-2">
+          <CardHeader className="pb-4">
+            <CardTitle>Items</CardTitle>
+          </CardHeader>
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Item</TableHead>
+                <TableHead className="text-right">Qty</TableHead>
+                <TableHead className="text-right">Unit price</TableHead>
+                <TableHead className="text-right">Total</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {order.items.map((i) => (
+                <TableRow key={i.id}>
+                  <TableCell className="font-medium">{i.itemName}</TableCell>
+                  <TableCell className="text-right tabular-nums">{i.quantity}</TableCell>
+                  <TableCell className="text-right tabular-nums">{formatCurrency(i.unitPrice)}</TableCell>
+                  <TableCell className="text-right tabular-nums">{formatCurrency(i.lineTotal)}</TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+            <TableFooter>
+              <TableRow>
+                <TableCell colSpan={3} className="text-right">
+                  Order total
+                </TableCell>
+                <TableCell className="text-right text-base tabular-nums">{formatCurrency(order.totalAmount)}</TableCell>
+              </TableRow>
+            </TableFooter>
+          </Table>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle>Summary</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <dl className="grid gap-4 text-sm">
+              <div>
+                <dt className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Status</dt>
+                <dd className="mt-1">
+                  <OrderStatusBadge status={order.status} />
+                </dd>
+              </div>
+              {order.deliveredAt && (
+                <div>
+                  <dt className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Delivered at</dt>
+                  <dd className="mt-1">{formatDateTime(order.deliveredAt)}</dd>
+                </div>
+              )}
+              <div>
+                <dt className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Billing</dt>
+                <dd className="mt-1">
+                  {locked
+                    ? `Invoice ${order.invoice.invoiceNumber}`
+                    : order.status === "DELIVERED"
+                      ? "Ready to bill"
+                      : "Only delivered orders are billed"}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Notes</dt>
+                <dd className="mt-1 whitespace-pre-line">{order.notes || "—"}</dd>
+              </div>
+              <div>
+                <dt className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Created</dt>
+                <dd className="mt-1">{formatDateTime(order.createdAt)}</dd>
+              </div>
+            </dl>
+          </CardContent>
+        </Card>
+      </div>
+    </>
+  );
+}
