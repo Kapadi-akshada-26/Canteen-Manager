@@ -1,6 +1,9 @@
 import { prisma } from "../../lib/prisma.js";
 import { AppError } from "../../utils/AppError.js";
 import { buildDraft, createInvoice, deleteInvoice } from "./invoices.service.js";
+import { renderInvoicePdf } from "./pdf/invoicePdf.js";
+import { getSettings } from "../settings/settings.js";
+import { Decimal } from "../../lib/money.js";
 
 export async function previewInvoice(req, res) {
   const draft = await buildDraft(prisma, req.valid.query);
@@ -62,4 +65,31 @@ export async function getInvoice(req, res) {
 export async function removeInvoice(req, res) {
   await deleteInvoice(req.valid.params.id);
   res.json({ message: "Invoice deleted. Its orders are unbilled again." });
+}
+
+// GET /api/invoices/:id/pdf: downloads the invoice as a PDF
+export async function invoicePdf(req, res) {
+  const invoice = await prisma.invoice.findUnique({
+    where: { id: req.valid.params.id },
+    include: {
+      company: true,
+      items: { orderBy: { id: "asc" } },
+      orders: { select: { id: true } },
+    },
+  });
+  if (!invoice) throw new AppError(404, "Invoice not found");
+
+  // Previous balance = everything the company owes apart from this invoice's remaining due
+  const [settings, invoiced, paid] = await Promise.all([
+    getSettings(),
+    prisma.invoice.aggregate({ where: { companyId: invoice.companyId }, _sum: { totalAmount: true } }),
+    prisma.payment.aggregate({ where: { companyId: invoice.companyId }, _sum: { amount: true } }),
+  ]);
+  const outstanding = new Decimal(invoice.company.openingBalance).add(invoiced._sum.totalAmount ?? 0).sub(paid._sum.amount ?? 0);
+  const thisDue = new Decimal(invoice.totalAmount).sub(invoice.amountPaid);
+  const account = { previousBalance: outstanding.sub(thisDue), totalPayable: outstanding };
+
+  res.setHeader("Content-Type", "application/pdf");
+  res.setHeader("Content-Disposition", `attachment; filename="${invoice.invoiceNumber}.pdf"`);
+  renderInvoicePdf(res, { invoice, settings, account });
 }

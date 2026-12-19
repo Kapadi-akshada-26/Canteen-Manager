@@ -5,7 +5,6 @@ import ProtectedRoute from "@/components/layout/ProtectedRoute";
 import AppLayout from "@/components/layout/AppLayout";
 import LoginPage from "@/pages/LoginPage";
 import DashboardPage from "@/pages/DashboardPage";
-import ComingSoonPage from "@/pages/ComingSoonPage";
 import CompaniesPage from "@/pages/companies/CompaniesPage";
 import CompanyDetailPage from "@/pages/companies/CompanyDetailPage";
 import MenuPage from "@/pages/menu/MenuPage";
@@ -16,11 +15,9 @@ import BillingPage from "@/pages/billing/BillingPage";
 import GenerateInvoicePage from "@/pages/billing/GenerateInvoicePage";
 import InvoiceDetailPage from "@/pages/billing/InvoiceDetailPage";
 import PaymentsPage from "@/pages/payments/PaymentsPage";
+import ReportsPage from "@/pages/reports/ReportsPage";
+import SettingsPage from "@/pages/settings/SettingsPage";
 
-const PLANNED = [
-  { path: "reports", title: "Reports", milestone: "Milestone 6" },
-  { path: "settings", title: "Settings", milestone: "a later milestone" },
-];
 
 export default function App() {
   return (
@@ -43,9 +40,8 @@ export default function App() {
               <Route path="billing/new" element={<GenerateInvoicePage />} />
               <Route path="billing/:id" element={<InvoiceDetailPage />} />
               <Route path="payments" element={<PaymentsPage />} />
-              {PLANNED.map((p) => (
-                <Route key={p.path} path={p.path} element={<ComingSoonPage title={p.title} milestone={p.milestone} />} />
-              ))}
+              <Route path="reports" element={<ReportsPage />} />
+              <Route path="settings" element={<SettingsPage />} />
             </Route>
           </Route>
           <Route path="*" element={<Navigate to="/" replace />} />
