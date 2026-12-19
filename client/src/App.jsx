@@ -12,10 +12,12 @@ import MenuPage from "@/pages/menu/MenuPage";
 import OrdersPage from "@/pages/orders/OrdersPage";
 import OrderFormPage from "@/pages/orders/OrderFormPage";
 import OrderDetailPage from "@/pages/orders/OrderDetailPage";
+import BillingPage from "@/pages/billing/BillingPage";
+import GenerateInvoicePage from "@/pages/billing/GenerateInvoicePage";
+import InvoiceDetailPage from "@/pages/billing/InvoiceDetailPage";
+import PaymentsPage from "@/pages/payments/PaymentsPage";
 
 const PLANNED = [
-  { path: "billing", title: "Billing", milestone: "Milestone 5" },
-  { path: "payments", title: "Payments", milestone: "Milestone 5" },
   { path: "reports", title: "Reports", milestone: "Milestone 6" },
   { path: "settings", title: "Settings", milestone: "a later milestone" },
 ];
@@ -37,6 +39,10 @@ export default function App() {
               <Route path="orders/new" element={<OrderFormPage />} />
               <Route path="orders/:id" element={<OrderDetailPage />} />
               <Route path="orders/:id/edit" element={<OrderFormPage />} />
+              <Route path="billing" element={<BillingPage />} />
+              <Route path="billing/new" element={<GenerateInvoicePage />} />
+              <Route path="billing/:id" element={<InvoiceDetailPage />} />
+              <Route path="payments" element={<PaymentsPage />} />
               {PLANNED.map((p) => (
                 <Route key={p.path} path={p.path} element={<ComingSoonPage title={p.title} milestone={p.milestone} />} />
               ))}

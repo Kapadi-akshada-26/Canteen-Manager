@@ -1,0 +1,15 @@
+import { Router } from "express";
+import { validate } from "../../middleware/validate.js";
+import { idParam } from "../../utils/validators.js";
+import { createInvoiceBody, invoiceListQuery, previewQuery } from "./invoices.schema.js";
+import * as c from "./invoices.controller.js";
+
+const router = Router();
+
+router.get("/", validate({ query: invoiceListQuery }), c.listInvoices);
+router.get("/preview", validate({ query: previewQuery }), c.previewInvoice);
+router.post("/", validate({ body: createInvoiceBody }), c.postInvoice);
+router.get("/:id", validate({ params: idParam }), c.getInvoice);
+router.delete("/:id", validate({ params: idParam }), c.removeInvoice);
+
+export default router;

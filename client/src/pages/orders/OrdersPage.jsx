@@ -151,9 +151,9 @@ export default function OrdersPage() {
                   </TableCell>
                   <TableCell className="text-sm text-muted-foreground">
                     {o.invoice ? (
-                      <span className="inline-flex items-center gap-1">
+                      <Link to={`/billing/${o.invoice.id}`} className="inline-flex items-center gap-1 hover:underline">
                         <Lock className="size-3" /> {o.invoice.invoiceNumber}
-                      </span>
+                      </Link>
                     ) : (
                       "Not billed"
                     )}

@@ -1,5 +1,6 @@
 import { prisma } from "../../lib/prisma.js";
 import { AppError } from "../../utils/AppError.js";
+import { Decimal } from "../../lib/money.js";
 import { activeWhere } from "../../utils/validators.js";
 
 export async function listCompanies(req, res) {
@@ -27,7 +28,7 @@ export async function getCompany(req, res) {
   if (!company) throw new AppError(404, "Company not found");
 
   // Order figures by status, plus delivered orders that are not billed yet
-  const [byStatus, unbilled, recentOrders] = await Promise.all([
+  const [byStatus, unbilled, recentOrders, invoiced, paid] = await Promise.all([
     prisma.order.groupBy({
       by: ["status"],
       where: { companyId: id },
@@ -45,7 +46,14 @@ export async function getCompany(req, res) {
       take: 10,
       select: { id: true, orderNumber: true, orderDate: true, status: true, totalAmount: true, invoiceId: true },
     }),
+    prisma.invoice.aggregate({ where: { companyId: id }, _sum: { totalAmount: true } }),
+    prisma.payment.aggregate({ where: { companyId: id }, _sum: { amount: true } }),
   ]);
+
+  // Outstanding = opening balance + invoices - payments
+  const outstanding = new Decimal(company.openingBalance)
+    .add(invoiced._sum.totalAmount ?? 0)
+    .sub(paid._sum.amount ?? 0);
 
   res.json({
     company,
@@ -54,6 +62,7 @@ export async function getCompany(req, res) {
         byStatus.map((s) => [s.status, { count: s._count._all, amount: s._sum.totalAmount ?? "0" }]),
       ),
       unbilledDelivered: { count: unbilled._count._all, amount: unbilled._sum.totalAmount ?? "0" },
+      outstanding,
     },
     recentOrders,
   });

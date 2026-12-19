@@ -89,7 +89,11 @@ export default function OrderDetailPage() {
 
       {locked && (
         <div className="mb-6 flex items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900">
-          <Lock className="size-4" /> Billed on invoice {order.invoice.invoiceNumber}. This order can no longer be changed.
+          <Lock className="size-4" /> Billed on invoice{" "}
+          <Link to={`/billing/${order.invoice.id}`} className="font-medium underline">
+            {order.invoice.invoiceNumber}
+          </Link>
+          . This order can no longer be changed.
         </div>
       )}
 
@@ -149,11 +153,15 @@ export default function OrderDetailPage() {
               <div>
                 <dt className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Billing</dt>
                 <dd className="mt-1">
-                  {locked
-                    ? `Invoice ${order.invoice.invoiceNumber}`
-                    : order.status === "DELIVERED"
-                      ? "Ready to bill"
-                      : "Only delivered orders are billed"}
+                  {locked ? (
+                    <Link to={`/billing/${order.invoice.id}`} className="text-primary hover:underline">
+                      Invoice {order.invoice.invoiceNumber}
+                    </Link>
+                  ) : order.status === "DELIVERED" ? (
+                    "Ready to bill"
+                  ) : (
+                    "Only delivered orders are billed"
+                  )}
                 </dd>
               </div>
               <div>

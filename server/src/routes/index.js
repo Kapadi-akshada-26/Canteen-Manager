@@ -5,6 +5,9 @@ import authRoutes from "../modules/auth/auth.routes.js";
 import companyRoutes from "../modules/companies/companies.routes.js";
 import foodItemRoutes from "../modules/food-items/food-items.routes.js";
 import orderRoutes from "../modules/orders/orders.routes.js";
+import invoiceRoutes from "../modules/invoices/invoices.routes.js";
+import paymentRoutes from "../modules/payments/payments.routes.js";
+import ledgerRoutes from "../modules/ledger/ledger.routes.js";
 
 const router = Router();
 
@@ -17,9 +20,11 @@ router.get("/health", async (_req, res) => {
 router.use("/auth", authRoutes);
 
 // Everything below requires a logged-in admin
-router.use("/companies", requireAuth, companyRoutes);
+router.use("/companies", requireAuth, companyRoutes, ledgerRoutes);
 router.use("/food-items", requireAuth, foodItemRoutes);
 router.use("/orders", requireAuth, orderRoutes);
-// Billing, payments and reports are added here in later milestones
+router.use("/invoices", requireAuth, invoiceRoutes);
+router.use("/payments", requireAuth, paymentRoutes);
+// Reports are added here in a later milestone
 
 export default router;
