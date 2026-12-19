@@ -31,7 +31,8 @@ export default function OrderFormPage() {
   const [companyId, setCompanyId] = useState(searchParams.get("companyId") ?? "");
   const [orderDate, setOrderDate] = useState(todayISO());
   const [notes, setNotes] = useState("");
-  const [lines, setLines] = useState(() => [newLine()]);
+  // "+ Add" on a dish (menu or dashboard) opens a new order with that dish already on it
+  const [lines, setLines] = useState(() => [newLine(isEdit ? "" : (searchParams.get("item") ?? ""))]);
   const [saving, setSaving] = useState(false);
 
   const existing = orderQ.data?.order;

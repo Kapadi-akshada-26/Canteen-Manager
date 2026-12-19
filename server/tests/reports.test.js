@@ -87,3 +87,26 @@ test("business settings: defaults, validation and save", async () => {
   r = await api.call("GET", "/settings");
   assert.equal(r.body.settings.businessName, "MealFlow Kitchen");
 });
+
+test("dashboard cards: today's open orders, menu picks, top companies and invoice summary", async () => {
+  const todayIST = new Date(Date.now() + 5.5 * 3600 * 1000).toISOString().slice(0, 10);
+  const o = (await api.call("POST", "/orders", { companyId: co.id, orderDate: todayIST, items: [{ foodItemId: item.id, quantity: 2 }] })).body.order;
+  const r = await api.call("GET", "/dashboard");
+  assert.equal(r.status, 200);
+  const q = r.body.queue.orders.find((x) => x.id === o.id);
+  assert.ok(q, "today's pending order is in the queue");
+  assert.equal(q.company.name, co.name);
+  assert.equal(q.itemCount, 1);
+  assert.ok(r.body.queue.count >= 1);
+
+  assert.ok(r.body.menuPicks.length >= 1 && r.body.menuPicks.length <= 3);
+  assert.ok(r.body.menuPicks.every((m) => m.price && m.category));
+  assert.ok(Array.isArray(r.body.topCompanies));
+  assert.ok(r.body.invoiceSummary.latest.length >= 1);
+  const m = r.body.invoiceSummary.month;
+  assert.equal(Number(m.total) - Number(m.paid), Number(m.due));
+
+  await api.call("PATCH", `/orders/${o.id}/status`, { status: "CANCELLED" });
+  const after = await api.call("GET", "/dashboard");
+  assert.ok(!after.body.queue.orders.some((x) => x.id === o.id), "cancelled orders leave the queue");
+});

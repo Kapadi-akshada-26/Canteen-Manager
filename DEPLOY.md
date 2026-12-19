@@ -12,7 +12,7 @@ Do the steps in this order: the database first, then Render, then Vercel, and la
 Each step is done in the browser. You need the GitHub account that owns this repository.
 
 > Why TiDB and not plain MySQL? Aiven's free tier and PlanetScale's free tier no longer include MySQL.
-> TiDB Cloud Starter speaks the MySQL protocol, and every migration and all 31 API tests pass on TiDB 8.5 over SSL.
+> TiDB Cloud Starter speaks the MySQL protocol, and every migration and all the API tests pass on TiDB 8.5 over SSL.
 
 ---
 
@@ -103,4 +103,4 @@ The API tests use a separate database that they delete and re-create every run. 
    npm test
    ```
 
-   It creates `mealflow_test`, applies the migrations and runs 31 checks: login and lockout, companies, menu, orders and price snapshots, invoices and GST, payments (including two at once), the ledger, PDFs, reports, the dashboard and settings. The last lines should say `# pass 31` and `# fail 0`.
+   It creates `mealflow_test`, applies the migrations and runs 32 checks: login and lockout, companies, menu, orders and price snapshots, invoices and GST, payments (including two at once), the ledger, PDFs, reports, the dashboard and settings. The last lines should say `# pass 32` and `# fail 0`.

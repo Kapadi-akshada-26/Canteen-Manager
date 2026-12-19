@@ -5,7 +5,7 @@ function Card({ className, ...props }) {
   return (
     <div
       data-slot="card"
-      className={cn("bg-card text-card-foreground flex min-w-0 flex-col gap-6 rounded-xl border py-6 shadow-sm", className)}
+      className={cn("bg-card text-card-foreground flex min-w-0 flex-col gap-5 rounded-2xl border border-border/80 py-6 shadow-[0_1px_2px_rgba(16,24,40,0.04)]", className)}
       {...props}
     />
   );
@@ -16,7 +16,7 @@ function CardHeader({ className, ...props }) {
 }
 
 function CardTitle({ className, ...props }) {
-  return <div data-slot="card-title" className={cn("leading-none font-semibold", className)} {...props} />;
+  return <div data-slot="card-title" className={cn("text-[17px] leading-tight font-semibold", className)} {...props} />;
 }
 
 function CardDescription({ className, ...props }) {

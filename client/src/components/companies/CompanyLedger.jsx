@@ -54,7 +54,7 @@ export default function CompanyLedger({ companyId, refreshKey }) {
                 )}
               </TableCell>
               <TableCell className="text-right tabular-nums">{Number(e.debit) ? formatCurrency(e.debit) : ""}</TableCell>
-              <TableCell className="text-right tabular-nums text-brand-emerald">{Number(e.credit) ? formatCurrency(e.credit) : ""}</TableCell>
+              <TableCell className="text-right tabular-nums text-emerald-700">{Number(e.credit) ? formatCurrency(e.credit) : ""}</TableCell>
               <TableCell className="text-right font-medium tabular-nums">{formatCurrency(e.balance)}</TableCell>
             </TableRow>
           ))}
