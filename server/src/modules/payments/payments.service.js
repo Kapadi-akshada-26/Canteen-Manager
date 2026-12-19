@@ -8,16 +8,18 @@ const fmt = (d) => `₹${Number(new Decimal(d).toFixed(2)).toLocaleString("en-IN
 // Adds `delta` to an invoice's amountPaid and recalculates its status in one SQL statement.
 // The WHERE clause refuses the change if it would take amountPaid above the total or below 0,
 // so two payments recorded at the same moment can never overpay an invoice.
+// status is set first and reads amountPaid + delta: MySQL applies SET items left to right,
+// while TiDB (the hosted database) reads the old values, and this order is correct in both.
 async function adjustInvoicePaid(tx, invoiceId, companyId, delta) {
   const d = new Decimal(delta).toFixed(2);
   return tx.$executeRaw`
     UPDATE Invoice
-    SET amountPaid = amountPaid + ${d},
-        status = CASE
-          WHEN amountPaid >= totalAmount THEN 'PAID'
-          WHEN amountPaid > 0 THEN 'PARTIALLY_PAID'
+    SET status = CASE
+          WHEN amountPaid + ${d} >= totalAmount THEN 'PAID'
+          WHEN amountPaid + ${d} > 0 THEN 'PARTIALLY_PAID'
           ELSE 'UNPAID'
-        END
+        END,
+        amountPaid = amountPaid + ${d}
     WHERE id = ${invoiceId}
       AND companyId = ${companyId}
       AND amountPaid + ${d} <= totalAmount

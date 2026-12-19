@@ -1,0 +1,89 @@
+import { test, before, after } from "node:test";
+import assert from "node:assert/strict";
+import { startApi, uid } from "./helpers.js";
+
+// Uses March 2025 so no other test file has data in the same dates
+let api, co, item;
+const sfx = uid();
+
+before(async () => {
+  api = await startApi();
+  await api.login();
+  co = (await api.call("POST", "/companies", { name: `Reports Co ${sfx}`, contactPerson: "R C", phone: "7777777777" })).body.company;
+  item = (await api.call("POST", "/food-items", { name: `Poha ${sfx}`, category: "BREAKFAST", price: 25 })).body.item;
+  const mk = async (date, qty, status) => {
+    const o = (await api.call("POST", "/orders", { companyId: co.id, orderDate: date, items: [{ foodItemId: item.id, quantity: qty }] })).body.order;
+    await api.call("PATCH", `/orders/${o.id}/status`, { status });
+  };
+  await mk("2025-03-03", 4, "DELIVERED"); // 100, week of Mon 3 Mar
+  await mk("2025-03-05", 2, "DELIVERED"); // 50, same week
+  await mk("2025-03-04", 40, "CANCELLED"); // never counted
+  await mk("2025-03-12", 8, "DELIVERED"); // 200, week of Mon 10 Mar
+  const inv = (await api.call("POST", "/invoices", { companyId: co.id, periodStart: "2025-03-01", periodEnd: "2025-03-31", invoiceDate: "2025-03-31" })).body.invoice;
+  await api.call("POST", "/payments", { companyId: co.id, invoiceId: inv.id, amount: 100, paymentDate: "2025-03-31", method: "UPI" });
+});
+after(() => api.close());
+
+const report = (groupBy) => api.call("GET", `/reports?from=2025-03-01&to=2025-03-31&groupBy=${groupBy}`);
+const total = (rows) => rows.reduce((s, r) => s + Number(r.amount), 0);
+
+test("sales by day fill every day and add up to delivered orders only", async () => {
+  const r = await report("day");
+  assert.equal(r.status, 200);
+  assert.equal(r.body.sales.length, 31);
+  assert.equal(total(r.body.sales), 350);
+  assert.equal(r.body.sales.find((s) => s.period === "2025-03-04").amount, "0", "cancelled order not counted");
+});
+
+test("week and month grouping give the same total", async () => {
+  const week = (await report("week")).body.sales;
+  assert.equal(week[0].period, "2025-02-24", "weeks start on Monday");
+  assert.equal(week.find((w) => w.period === "2025-03-03").amount, "150");
+  assert.equal(week.find((w) => w.period === "2025-03-10").amount, "200");
+  assert.equal(total(week), 350);
+  const month = (await report("month")).body.sales;
+  assert.deepEqual(month.map((m) => [m.period, m.amount, m.orders]), [["2025-03-01", "350", 3]]);
+});
+
+test("company revenue, top items and collections", async () => {
+  const r = (await report("day")).body;
+  assert.deepEqual(r.companies.map((c) => [c.name, c.amount, c.orders]), [[co.name, "350", 3]]);
+  assert.deepEqual(r.items.map((i) => [i.name, i.quantity, i.amount]), [[item.name, 14, "350"]]);
+  assert.deepEqual(r.collections.byMonth.map((m) => [m.period, m.amount]), [["2025-03-01", "100"]]);
+  assert.deepEqual(r.collections.byMethod.map((m) => [m.method, m.amount]), [["UPI", "100"]]);
+  assert.ok(r.outstanding.some((o) => o.companyId === co.id && o.outstanding === "250"));
+});
+
+test("reports reject a backwards date range", async () => {
+  const r = await api.call("GET", "/reports?from=2025-03-31&to=2025-03-01");
+  assert.equal(r.status, 400);
+});
+
+test("dashboard returns 30 days of sales ending today (India time)", async () => {
+  const r = await api.call("GET", "/dashboard");
+  assert.equal(r.status, 200);
+  const todayIST = new Date(Date.now() + 5.5 * 3600 * 1000).toISOString().slice(0, 10);
+  assert.equal(r.body.today, todayIST);
+  assert.equal(r.body.last30Days.length, 30);
+  assert.equal(r.body.last30Days.at(-1).date, todayIST);
+  assert.ok(Number(r.body.totalOutstanding) >= 250);
+});
+
+test("business settings: defaults, validation and save", async () => {
+  let r = await api.call("GET", "/settings");
+  assert.equal(r.status, 200);
+  assert.ok(r.body.settings.businessName);
+
+  r = await api.call("PUT", "/settings", { businessName: "MealFlow Kitchen", gstNumber: "1234" });
+  assert.equal(r.status, 400);
+
+  r = await api.call("PUT", "/settings", {
+    businessName: "MealFlow Kitchen", address: "Plot 12, Satpur MIDC, Nashik", phone: "0253 2350000",
+    email: "", gstNumber: "27abcde1234f1z5", paymentDetails: "UPI: mealflow@upi", invoiceFooter: "",
+  });
+  assert.equal(r.status, 200);
+  assert.equal(r.body.settings.gstNumber, "27ABCDE1234F1Z5");
+  assert.equal(r.body.settings.email, null);
+  r = await api.call("GET", "/settings");
+  assert.equal(r.body.settings.businessName, "MealFlow Kitchen");
+});

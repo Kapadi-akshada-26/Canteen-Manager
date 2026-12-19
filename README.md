@@ -48,13 +48,14 @@ In development the client forwards `/api` requests to the server, so no extra co
 | `npm run db:deploy` | Apply existing migrations (production) |
 | `npm run db:seed` | Create the admin from `ADMIN_*` in `.env` (skips if it exists) |
 | `npm run db:studio` | Browse the database in Prisma Studio |
+| `npm test` | Run the 31 API tests against a throw-away `TEST_DATABASE_URL` database (see DEPLOY.md) |
 
 ## API
 
 | Method | Path | Auth | Purpose |
 | --- | --- | --- | --- |
 | GET | `/api/health` | No | API and database status |
-| POST | `/api/auth/login` | No | `{ email, password }` → `{ token, admin }` |
+| POST | `/api/auth/login` | No | `{ email, password }` → `{ token, admin }`. 10 failed tries per email and IP lock it for 15 minutes |
 | GET | `/api/auth/me` | Bearer | Current admin |
 | POST | `/api/auth/logout` | Bearer | Client then deletes its token |
 | GET / POST | `/api/companies` | Bearer | List (`search`, `status`) / add |
@@ -105,4 +106,8 @@ See `server/prisma/schema.prisma`. Key rules:
 - [x] Milestone 4: companies, menu, orders
 - [x] Milestone 5: billing, ledger, payments
 - [x] Milestone 6: PDF invoices, dashboard, reports
-- [ ] Milestone 7: testing and deployment
+- [x] Milestone 7: automated tests and deployment setup
+
+## Deployment
+
+See [DEPLOY.md](DEPLOY.md) for putting MealFlow online with TiDB Cloud (database), Render (API, using `render.yaml`) and Vercel (website).
