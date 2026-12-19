@@ -211,6 +211,20 @@ model Payment {
   @@index([paymentDate])
 }
 
+// The canteen's own details, printed on invoices. Always a single row with id 1.
+model BusinessSettings {
+  id             Int      @id @default(1)
+  businessName   String   @default("My Canteen") @db.VarChar(150)
+  address        String?  @db.Text
+  phone          String?  @db.VarChar(30)
+  email          String?  @db.VarChar(191)
+  gstNumber      String?  @db.VarChar(15)
+  // Printed under the totals so companies know where to pay (bank / UPI)
+  paymentDetails String?  @db.Text
+  invoiceFooter  String?  @db.Text
+  updatedAt      DateTime @updatedAt
+}
+
 // Gap-free counters for invoice and order numbers (e.g. key "INV-2026" -> 42).
 // Incremented inside the same transaction that creates the record.
 model Sequence {

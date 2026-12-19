@@ -1,8 +1,8 @@
 import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { ArrowLeft, Trash2, Wallet } from "lucide-react";
+import { ArrowLeft, Download, Loader2, Trash2, Wallet } from "lucide-react";
 import { toast } from "sonner";
-import { api, errorMessage } from "@/lib/api";
+import { api, downloadFile, errorMessage } from "@/lib/api";
 import { useFetch } from "@/hooks/useFetch";
 import { formatCurrency, formatDate, methodLabel } from "@/lib/format";
 import { Button } from "@/components/ui/button";
@@ -16,12 +16,24 @@ export default function InvoiceDetailPage() {
   const navigate = useNavigate();
   const { data, loading, error, reload } = useFetch(`/invoices/${id}`);
   const [paying, setPaying] = useState(false);
+  const [downloading, setDownloading] = useState(false);
 
   if (loading && !data) return <LoadingState />;
   if (error) return <ErrorState message={error} onRetry={reload} />;
 
   const inv = data.invoice;
   const due = Number(inv.totalAmount) - Number(inv.amountPaid);
+
+  async function downloadPdf() {
+    setDownloading(true);
+    try {
+      await downloadFile(`/invoices/${inv.id}/pdf`, `${inv.invoiceNumber}.pdf`);
+    } catch (err) {
+      toast.error(errorMessage(err, "Could not download the PDF"));
+    } finally {
+      setDownloading(false);
+    }
+  }
 
   async function removeInvoice() {
     if (!window.confirm(`Delete ${inv.invoiceNumber}? Its ${inv.orders.length} order(s) will become unbilled again.`)) return;
@@ -66,6 +78,9 @@ export default function InvoiceDetailPage() {
         }
         actions={
           <>
+            <Button variant="outline" onClick={downloadPdf} disabled={downloading}>
+              {downloading ? <Loader2 className="animate-spin" /> : <Download />} Download PDF
+            </Button>
             {inv.payments.length === 0 && (
               <Button variant="outline" onClick={removeInvoice}>
                 <Trash2 /> Delete invoice

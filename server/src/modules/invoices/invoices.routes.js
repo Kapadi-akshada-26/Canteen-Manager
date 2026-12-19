@@ -9,6 +9,7 @@ const router = Router();
 router.get("/", validate({ query: invoiceListQuery }), c.listInvoices);
 router.get("/preview", validate({ query: previewQuery }), c.previewInvoice);
 router.post("/", validate({ body: createInvoiceBody }), c.postInvoice);
+router.get("/:id/pdf", validate({ params: idParam }), c.invoicePdf);
 router.get("/:id", validate({ params: idParam }), c.getInvoice);
 router.delete("/:id", validate({ params: idParam }), c.removeInvoice);
 

@@ -73,6 +73,12 @@ In development the client forwards `/api` requests to the server, so no extra co
 | DELETE | `/api/payments/:id` | Bearer | Remove a payment entered by mistake |
 | GET | `/api/companies/:id/ledger` | Bearer | Opening balance, invoices and payments with running balance |
 | GET | `/api/companies/:id/payables` | Bearer | Open invoices and opening balance still due |
+| GET | `/api/invoices/:id/pdf` | Bearer | Download the invoice PDF |
+| GET / PUT | `/api/settings` | Bearer | Canteen details printed on invoices |
+| GET | `/api/dashboard` | Bearer | Today's and this month's figures, 30-day sales, dues, recent transactions |
+| GET | `/api/reports` | Bearer | Sales by day/week/month, company revenue, top items, outstanding, collections (`from`, `to`, `groupBy`) |
+
+"Sales" in the dashboard and reports means delivered orders by order date, before GST. "Today" is worked out in India time (IST).
 
 Order status changes: Pending → Confirmed / Delivered / Cancelled; Confirmed → Pending / Delivered / Cancelled; Delivered → Confirmed (undo); Cancelled → Pending (restore).
 
@@ -98,5 +104,5 @@ See `server/prisma/schema.prisma`. Key rules:
 - [x] Milestone 3: frontend foundation (layout, sidebar, login, protected routes)
 - [x] Milestone 4: companies, menu, orders
 - [x] Milestone 5: billing, ledger, payments
-- [ ] Milestone 6: PDF invoices, dashboard, reports
+- [x] Milestone 6: PDF invoices, dashboard, reports
 - [ ] Milestone 7: testing and deployment
