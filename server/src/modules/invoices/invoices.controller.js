@@ -1,6 +1,7 @@
 import { prisma } from "../../lib/prisma.js";
 import { AppError } from "../../utils/AppError.js";
 import { buildDraft, createInvoice, deleteInvoice } from "./invoices.service.js";
+import { renderBillPdf } from "./pdf/billPdf.js";
 import { renderInvoicePdf } from "./pdf/invoicePdf.js";
 import { getSettings } from "../settings/settings.js";
 import { Decimal } from "../../lib/money.js";
@@ -67,7 +68,7 @@ export async function removeInvoice(req, res) {
   res.json({ message: "Invoice deleted. Its orders are unbilled again." });
 }
 
-// GET /api/invoices/:id/pdf: downloads the invoice as a PDF
+// GET /api/invoices/:id/pdf: the invoice as a PDF. ?size=80mm gives the small receipt-printer bill, otherwise A4
 export async function invoicePdf(req, res) {
   const invoice = await prisma.invoice.findUnique({
     where: { id: req.valid.params.id },
@@ -90,6 +91,7 @@ export async function invoicePdf(req, res) {
   const account = { previousBalance: outstanding.sub(thisDue), totalPayable: outstanding };
 
   res.setHeader("Content-Type", "application/pdf");
-  res.setHeader("Content-Disposition", `attachment; filename="${invoice.invoiceNumber}.pdf"`);
-  renderInvoicePdf(res, { invoice, settings, account });
+  const small = req.valid.query.size === "80mm";
+  res.setHeader("Content-Disposition", `attachment; filename="${invoice.invoiceNumber}${small ? "-bill" : ""}.pdf"`);
+  (small ? renderBillPdf : renderInvoicePdf)(res, { invoice, settings, account });
 }

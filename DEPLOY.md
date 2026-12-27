@@ -103,4 +103,4 @@ The API tests use a separate database that they delete and re-create every run. 
    npm test
    ```
 
-   It creates `mealflow_test`, applies the migrations and runs 32 checks: login and lockout, companies, menu, orders and price snapshots, invoices and GST, payments (including two at once), the ledger, PDFs, reports, the dashboard and settings. The last lines should say `# pass 32` and `# fail 0`.
+   It creates `mealflow_test`, applies the migrations and runs 33 checks: login and lockout, companies, menu, orders and price snapshots, invoices and GST, payments (including two at once), the ledger, PDFs, reports, the dashboard and settings. The last lines should say `# pass 33` and `# fail 0`.

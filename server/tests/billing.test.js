@@ -140,6 +140,19 @@ test("invoice PDF downloads as a real PDF", async () => {
   assert.ok(bytes.length > 1500);
 });
 
+test("small bill is a single 80 mm wide page", async () => {
+  const res = await api.call("GET", `/invoices/${inv.id}/pdf?size=80mm`, undefined, { raw: true });
+  assert.equal(res.status, 200);
+  assert.match(res.headers.get("content-disposition"), new RegExp(`${inv.invoiceNumber}-bill\\.pdf`));
+  const pdf = Buffer.from(await res.arrayBuffer()).toString("latin1");
+  const pages = [...pdf.matchAll(/\/MediaBox \[0 0 ([\d.]+) ([\d.]+)\]/g)];
+  assert.equal(pages.length, 1);
+  assert.equal(Math.round((Number(pages[0][1]) / 72) * 25.4), 80);
+
+  const bad = await api.call("GET", `/invoices/${inv.id}/pdf?size=huge`);
+  assert.equal(bad.status, 400);
+});
+
 test("deleting a payment re-opens the invoice; invoices with payments can't be deleted", async () => {
   await api.call("DELETE", `/payments/${p1.id}`);
   let r = await api.call("GET", `/invoices/${inv.id}`);

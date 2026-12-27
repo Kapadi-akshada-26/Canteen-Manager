@@ -1,8 +1,8 @@
 import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { ArrowLeft, Download, Loader2, Trash2, Wallet } from "lucide-react";
+import { ArrowLeft, Download, Loader2, Printer, Trash2, Wallet } from "lucide-react";
 import { toast } from "sonner";
-import { api, downloadFile, errorMessage } from "@/lib/api";
+import { api, downloadFile, errorMessage, printPdf } from "@/lib/api";
 import { useFetch } from "@/hooks/useFetch";
 import { formatCurrency, formatDate, methodLabel } from "@/lib/format";
 import { Button } from "@/components/ui/button";
@@ -17,6 +17,7 @@ export default function InvoiceDetailPage() {
   const { data, loading, error, reload } = useFetch(`/invoices/${id}`);
   const [paying, setPaying] = useState(false);
   const [downloading, setDownloading] = useState(false);
+  const [printing, setPrinting] = useState(false);
 
   if (loading && !data) return <LoadingState />;
   if (error) return <ErrorState message={error} onRetry={reload} />;
@@ -32,6 +33,17 @@ export default function InvoiceDetailPage() {
       toast.error(errorMessage(err, "Could not download the PDF"));
     } finally {
       setDownloading(false);
+    }
+  }
+
+  async function printBill() {
+    setPrinting(true);
+    try {
+      await printPdf(`/invoices/${inv.id}/pdf?size=80mm`);
+    } catch (err) {
+      toast.error(errorMessage(err, "Could not open the bill for printing"));
+    } finally {
+      setPrinting(false);
     }
   }
 
@@ -78,8 +90,11 @@ export default function InvoiceDetailPage() {
         }
         actions={
           <>
+            <Button variant="outline" onClick={printBill} disabled={printing}>
+              {printing ? <Loader2 className="animate-spin" /> : <Printer />} Print bill
+            </Button>
             <Button variant="outline" onClick={downloadPdf} disabled={downloading}>
-              {downloading ? <Loader2 className="animate-spin" /> : <Download />} Download PDF
+              {downloading ? <Loader2 className="animate-spin" /> : <Download />} A4 PDF
             </Button>
             {inv.payments.length === 0 && (
               <Button variant="outline" onClick={removeInvoice}>

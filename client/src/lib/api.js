@@ -58,3 +58,21 @@ export async function downloadFile(url, filename) {
   a.remove();
   setTimeout(() => URL.revokeObjectURL(href), 1000);
 }
+
+// Opens the browser's print window for a PDF from an authenticated API route
+export async function printPdf(url) {
+  const res = await api.get(url, { responseType: "blob" });
+  const href = URL.createObjectURL(res.data);
+  document.getElementById("print-frame")?.remove();
+  const frame = document.createElement("iframe");
+  frame.id = "print-frame";
+  frame.style.cssText = "position:fixed;right:0;bottom:0;width:0;height:0;border:0";
+  frame.onload = () => {
+    frame.contentWindow.focus();
+    frame.contentWindow.print();
+  };
+  frame.src = href;
+  document.body.appendChild(frame);
+  // The print window needs the file while it is open, so release it only after a while
+  setTimeout(() => URL.revokeObjectURL(href), 10 * 60 * 1000);
+}

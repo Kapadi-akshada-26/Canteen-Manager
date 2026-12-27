@@ -74,7 +74,7 @@ In development the client forwards `/api` requests to the server, so no extra co
 | DELETE | `/api/payments/:id` | Bearer | Remove a payment entered by mistake |
 | GET | `/api/companies/:id/ledger` | Bearer | Opening balance, invoices and payments with running balance |
 | GET | `/api/companies/:id/payables` | Bearer | Open invoices and opening balance still due |
-| GET | `/api/invoices/:id/pdf` | Bearer | Download the invoice PDF |
+| GET | `/api/invoices/:id/pdf` | Bearer | Download the invoice PDF (A4), or the small receipt-printer bill with `?size=80mm` |
 | GET / PUT | `/api/settings` | Bearer | Canteen details printed on invoices |
 | GET | `/api/dashboard` | Bearer | Today's and this month's figures, 30-day sales, dues, recent transactions |
 | GET | `/api/reports` | Bearer | Sales by day/week/month, company revenue, top items, outstanding, collections (`from`, `to`, `groupBy`) |
