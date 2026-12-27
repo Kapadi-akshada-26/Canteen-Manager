@@ -3,6 +3,7 @@ import { Navigate, useLocation, useNavigate } from "react-router-dom";
 import { Loader2 } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { api, errorMessage } from "@/lib/api";
+import { Brand } from "@/components/Brand";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -43,12 +44,7 @@ export default function LoginPage() {
       <div className="relative hidden flex-col justify-between overflow-hidden rounded-[2rem] bg-brand-ink p-12 text-white lg:flex">
         <div className="absolute -top-24 -right-24 size-96 rounded-full bg-brand-tangerine/40 blur-3xl" />
         <div className="absolute -bottom-32 -left-16 size-96 rounded-full bg-brand-emerald/25 blur-3xl" />
-        <div className="relative flex items-center gap-3">
-          <img src="/favicon.svg" alt="" className="size-10" />
-          <span className="font-display text-2xl font-extrabold tracking-tight">
-            Meal<span className="text-brand-tangerine">Flow</span>
-          </span>
-        </div>
+        <Brand onDark showSlogan className="relative gap-3.5 text-2xl" markClassName="h-14" />
         <div className="relative max-w-lg">
           <p className="mb-5 inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/10 px-3 py-1 text-xs font-semibold backdrop-blur">
             <span className="size-1.5 rounded-full bg-brand-emerald" /> Corporate canteen, sorted
@@ -65,12 +61,7 @@ export default function LoginPage() {
 
       <div className="flex items-center justify-center rounded-[2rem] bg-card p-6 lg:border">
         <div className="w-full max-w-sm">
-          <div className="mb-8 flex items-center gap-3 lg:hidden">
-            <img src="/favicon.svg" alt="" className="size-9" />
-            <span className="font-display text-xl font-extrabold tracking-tight">
-              Meal<span className="text-brand-tangerine">Flow</span>
-            </span>
-          </div>
+          <Brand showSlogan className="mb-8 gap-3 text-xl lg:hidden" markClassName="h-12" />
           <h1 className="text-3xl font-bold">Welcome back</h1>
           <p className="mt-1.5 text-sm text-muted-foreground">Sign in with your canteen admin account.</p>
 

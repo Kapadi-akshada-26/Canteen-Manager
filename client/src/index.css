@@ -32,6 +32,7 @@
 
   --brand-tangerine: #ff5a1f;
   --brand-tangerine-dark: #e5470f;
+  --brand-logo: #d9430b;
   --brand-emerald: #10b981;
   --brand-ink: #111827;
   --warning: #f59e0b;
@@ -68,6 +69,7 @@
 
   --color-brand-tangerine: var(--brand-tangerine);
   --color-brand-tangerine-dark: var(--brand-tangerine-dark);
+  --color-brand-logo: var(--brand-logo);
   --color-brand-emerald: var(--brand-emerald);
   --color-brand-ink: var(--brand-ink);
   --color-warning: var(--warning);
