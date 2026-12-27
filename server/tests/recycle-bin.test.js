@@ -135,3 +135,33 @@ test("companies come back with their regular orders, and menu items by name", as
   assert.deepEqual(s.weekdays, [1, 3]);
   assert.equal(s.items[0].quantity, 30);
 });
+
+test("a menu item's photo can be added, changed, removed and restored with the item", async () => {
+  const jpeg = (n) => `data:image/jpeg;base64,${Buffer.from([0xff, 0xd8, 0xff, n]).toString("base64")}`;
+  const body = { name: `Photo item ${sfx}`, category: "LUNCH", price: 60 };
+  const photo = (key) => api.call("GET", `/menu-images/${key}`, undefined, { raw: true });
+
+  let item = ok(await api.call("POST", "/food-items", { ...body, image: jpeg(1) })).item;
+  const first = item.imageKey;
+  const res = await photo(first);
+  assert.equal(res.headers.get("content-type"), "image/jpeg");
+  assert.equal(res.headers.get("cross-origin-resource-policy"), "cross-origin");
+  assert.deepEqual([...new Uint8Array(await res.arrayBuffer())], [0xff, 0xd8, 0xff, 1]);
+
+  item = ok(await api.call("PUT", `/food-items/${item.id}`, { ...body, price: 65 })).item;
+  assert.equal(item.imageKey, first, "editing the price keeps the photo");
+  item = ok(await api.call("PUT", `/food-items/${item.id}`, { ...body, image: jpeg(2) })).item;
+  assert.notEqual(item.imageKey, first);
+  assert.equal((await photo(first)).status, 404, "the old photo is gone");
+
+  ok(await del(`/food-items/${item.id}`));
+  ok(await restore(item.name));
+  assert.equal((await photo(item.imageKey)).status, 200);
+
+  item = ok(await api.call("PUT", `/food-items/${item.id}`, { ...body, image: null })).item;
+  assert.equal(item.imageKey, null);
+
+  for (const image of ["data:image/svg+xml;base64,PHN2Zz4=", "data:image/jpeg;base64,PHN2Zz4=", `data:image/jpeg;base64,${Buffer.concat([Buffer.from([0xff, 0xd8, 0xff]), Buffer.alloc(501 * 1024)]).toString("base64")}`]) {
+    assert.equal((await api.call("PUT", `/food-items/${item.id}`, { ...body, image })).status, 400);
+  }
+});

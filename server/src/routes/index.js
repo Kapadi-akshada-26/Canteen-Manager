@@ -5,6 +5,7 @@ import authRoutes from "../modules/auth/auth.routes.js";
 import companyRoutes from "../modules/companies/companies.routes.js";
 import companyHistoryRoutes from "../modules/companies/history.routes.js";
 import foodItemRoutes from "../modules/food-items/food-items.routes.js";
+import menuImageRoutes from "../modules/food-items/menuImages.js";
 import orderRoutes from "../modules/orders/orders.routes.js";
 import invoiceRoutes from "../modules/invoices/invoices.routes.js";
 import paymentRoutes from "../modules/payments/payments.routes.js";
@@ -25,6 +26,7 @@ router.get("/health", async (_req, res) => {
 });
 
 router.use("/auth", authRoutes);
+router.use("/menu-images", menuImageRoutes);
 
 // Everything below requires a logged-in admin
 router.use("/companies", requireAuth, companyRoutes, companyHistoryRoutes, ledgerRoutes);

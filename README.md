@@ -48,7 +48,7 @@ In development the client forwards `/api` requests to the server, so no extra co
 | `npm run db:deploy` | Apply existing migrations (production) |
 | `npm run db:seed` | Create the admin from `ADMIN_*` in `.env` (skips if it exists) |
 | `npm run db:studio` | Browse the database in Prisma Studio |
-| `npm test` | Run the 51 API tests against a throw-away `TEST_DATABASE_URL` database (see DEPLOY.md) |
+| `npm test` | Run the 52 API tests against a throw-away `TEST_DATABASE_URL` database (see DEPLOY.md) |
 
 ## API
 
@@ -63,6 +63,7 @@ In development the client forwards `/api` requests to the server, so no extra co
 | PATCH | `/api/companies/:id/status` | Bearer | `{ isActive }` |
 | GET / POST | `/api/food-items` | Bearer | List (`search`, `category`, `status`) / add |
 | PUT / DELETE | `/api/food-items/:id` | Bearer | Edit (new price applies to new orders only) / delete (only if never used) |
+| GET | `/api/menu-images/:key` | No | A menu item's photo (JPEG). Sent as `image` (data URL, or `null` to remove) when adding or editing an item |
 | PATCH | `/api/food-items/:id/status` | Bearer | `{ isActive }` |
 | GET / POST | `/api/orders` | Bearer | List (`companyId`, `status`, `deliveryStatus`, `mealSession`, `billed`, `date`, `week`, `month`, `from`, `to`, `search`, `page`) / create |
 | GET / PUT / DELETE | `/api/orders/:id` | Bearer | Delete (only pending or cancelled, not billed) / details with change history / edit (not when billed or cancelled; needs a `reason` once confirmed) |

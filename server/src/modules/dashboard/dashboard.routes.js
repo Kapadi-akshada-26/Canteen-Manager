@@ -65,7 +65,7 @@ router.get("/", async (_req, res) => {
   // Popular dishes: best sellers of the last 90 days that are still on the menu,
   // topped up with other active items so the menu card is never empty.
   const popularIds = popular.map((p) => p.foodItemId);
-  const select = { id: true, name: true, category: true, price: true };
+  const select = { id: true, name: true, category: true, price: true, imageKey: true };
   const [popularActive, others] = await Promise.all([
     prisma.foodItem.findMany({ where: { isActive: true, id: { in: popularIds } }, select }),
     prisma.foodItem.findMany({ where: { isActive: true, id: { notIn: popularIds } }, orderBy: { name: "asc" }, take: 3, select }),

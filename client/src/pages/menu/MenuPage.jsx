@@ -101,7 +101,7 @@ export default function MenuPage() {
               )}
             >
               <div className="relative">
-                <FoodVisual category={i.category} className={cn("h-32", !i.isActive && "grayscale")} />
+                <FoodVisual category={i.category} imageKey={i.imageKey} className={cn("h-32", !i.isActive && "grayscale")} />
                 <span className="absolute top-3 left-3 rounded-full bg-white/90 px-2.5 py-0.5 text-xs font-semibold text-foreground shadow-sm backdrop-blur">
                   {categoryLabel(i.category)}
                 </span>
