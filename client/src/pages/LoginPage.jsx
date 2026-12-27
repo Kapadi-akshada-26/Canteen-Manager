@@ -55,10 +55,6 @@ export default function LoginPage() {
           <Brand onOrange showSlogan className="relative gap-3.5 text-2xl" />
 
           <div className="relative mt-auto max-w-xl">
-            <p className="mb-5 inline-flex items-center gap-2 rounded-full bg-white/20 px-3.5 py-1.5 text-xs font-semibold backdrop-blur">
-              <span className="size-2 rounded-full bg-[#34D399] shadow-[0_0_0_3px_rgba(52,211,153,0.35)]" />
-              Corporate canteen, sorted
-            </p>
             <h2 className="font-display text-5xl leading-[1.02] font-extrabold tracking-tight xl:text-6xl">
               Meals out.
               <br />
@@ -67,7 +63,7 @@ export default function LoginPage() {
               <span className="text-[#111827]">Dues tracked.</span>
             </h2>
             <p className="mt-5 max-w-md text-base text-white/85">
-              Record daily deliveries, generate GST invoices in a click and always know what each company owes.
+              Enter the day's meals, bill each company in one click, and see at a glance who still has to pay.
             </p>
           </div>
 
@@ -90,7 +86,6 @@ export default function LoginPage() {
             ))}
           </div>
 
-          <p className="relative mt-8 text-sm text-white/70">Satpur MIDC, Nashik</p>
         </div>
 
         {/* Sign-in card */}

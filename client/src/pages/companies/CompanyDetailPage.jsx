@@ -18,7 +18,9 @@ import {
   StatCard,
 } from "@/components/common";
 import CompanyFormDialog from "@/components/companies/CompanyFormDialog";
+import CompanyHistory from "@/components/companies/CompanyHistory";
 import CompanyLedger from "@/components/companies/CompanyLedger";
+import CompanySchedules from "@/components/companies/CompanySchedules";
 import RecordPaymentDialog from "@/components/billing/RecordPaymentDialog";
 
 function Detail({ label, children }) {
@@ -36,6 +38,7 @@ export default function CompanyDetailPage() {
   const [editing, setEditing] = useState(false);
   const [paying, setPaying] = useState(false);
   const [ledgerKey, setLedgerKey] = useState(0);
+  const [historyKey, setHistoryKey] = useState(0);
 
   if (loading && !data) return <LoadingState />;
   if (error) return <ErrorState message={error} onRetry={reload} />;
@@ -169,7 +172,16 @@ export default function CompanyDetailPage() {
         </Card>
       </div>
 
-      <div className="mt-6">
+      <div className="mt-6 space-y-6">
+        <CompanySchedules
+          companyId={company.id}
+          canAdd={company.isActive}
+          onOrdersCreated={() => {
+            reload();
+            setHistoryKey((k) => k + 1);
+          }}
+        />
+        <CompanyHistory key={historyKey} companyId={company.id} />
         <CompanyLedger companyId={company.id} refreshKey={ledgerKey} />
       </div>
 

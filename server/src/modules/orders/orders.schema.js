@@ -1,31 +1,45 @@
 import { z } from "zod";
-import { dateOnly, optionalText } from "../../utils/validators.js";
+import { clockTime, dateOnly, itemLines, MEAL_SESSIONS, optionalText } from "../../utils/validators.js";
 
 export const ORDER_STATUSES = ["PENDING", "CONFIRMED", "DELIVERED", "CANCELLED"];
 
-const orderItem = z.object({
-  foodItemId: z.coerce.number().int().positive(),
-  quantity: z.coerce.number().int("Quantity must be a whole number").min(1, "Quantity must be at least 1").max(100000),
-});
+export const DELIVERY_STATUSES = ["PENDING", "DELIVERED", "UNDELIVERED", "CANCELLED"];
 
-export const orderBody = z.object({
+const orderFields = {
   companyId: z.coerce.number().int().positive({ error: "Choose a company" }),
   orderDate: dateOnly,
+  mealSession: z.enum(MEAL_SESSIONS, { error: "Choose a meal" }),
+  requestedDeliveryTime: clockTime,
   notes: optionalText(1000),
-  items: z
-    .array(orderItem)
-    .min(1, "Add at least one item")
-    .max(100)
-    .refine((items) => new Set(items.map((i) => i.foodItemId)).size === items.length, {
-      message: "Each item can appear only once. Increase its quantity instead.",
-    }),
+  items: itemLines,
+};
+
+export const orderBody = z.object({
+  ...orderFields,
+  // When the company gave the order (ISO date and time with a time zone). Left out = now.
+  placedAt: z.iso
+    .datetime({ offset: true, error: "Enter a valid date and time" })
+    .transform((s) => new Date(s))
+    .refine((d) => d.getTime() <= Date.now() + 5 * 60 * 1000, "The order can't be received in the future")
+    .optional(),
 });
 
-export const orderStatusBody = z.object({ status: z.enum(ORDER_STATUSES) });
+// placedAt can't be changed later: it is part of the record
+export const orderUpdateBody = z.object({ ...orderFields, reason: optionalText(500) });
+
+export const orderStatusBody = z.object({ status: z.enum(ORDER_STATUSES), reason: optionalText(500) });
+
+export const orderDeliveryBody = z.object({ deliveryStatus: z.enum(["PENDING", "UNDELIVERED"]), reason: optionalText(500) });
 
 export const orderListQuery = z.object({
   companyId: z.coerce.number().int().positive().optional(),
   status: z.enum(ORDER_STATUSES).optional(),
+  deliveryStatus: z.enum(DELIVERY_STATUSES).optional(),
+  mealSession: z.enum(MEAL_SESSIONS).optional(),
+  // One of: a single day, the Monday-Sunday week holding a date, a month ("YYYY-MM"), or from/to
+  date: dateOnly.optional(),
+  week: dateOnly.optional(),
+  month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, "Use the format YYYY-MM").optional(),
   billed: z.enum(["yes", "no"]).optional(),
   from: dateOnly.optional(),
   to: dateOnly.optional(),

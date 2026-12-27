@@ -1,8 +1,16 @@
 import { prisma } from "../../lib/prisma.js";
 import { Decimal, sum } from "../../lib/money.js";
 import { AppError } from "../../utils/AppError.js";
+import { paymentInclude, presentPayment } from "../payments/payments.service.js";
 
 const METHOD_LABEL = { CASH: "Cash", UPI: "UPI", BANK_TRANSFER: "Bank transfer", CHEQUE: "Cheque", OTHER: "Other" };
+
+// "Payment for INV-2026-0001, INV-2026-0002" or "Payment against opening balance"
+function paidFor(p) {
+  const invoices = p.allocations.filter((a) => a.invoice).map((a) => a.invoice.invoiceNumber);
+  if (invoices.length === 0) return "Payment against opening balance";
+  return `Payment for ${invoices.join(", ")}${invoices.length < p.allocations.length ? " and opening balance" : ""}`;
+}
 
 /**
  * A company's account: opening balance, then invoices (amount owed goes up) and
@@ -17,7 +25,7 @@ export async function getLedger(companyId) {
     prisma.payment.findMany({
       where: { companyId },
       orderBy: [{ paymentDate: "asc" }, { id: "asc" }],
-      include: { invoice: { select: { invoiceNumber: true } } },
+      include: paymentInclude,
     }),
     prisma.order.aggregate({
       where: { companyId, status: "DELIVERED", invoiceId: null },
@@ -44,10 +52,10 @@ export async function getLedger(companyId) {
       date: p.paymentDate,
       createdAt: p.createdAt,
       reference: p.reference,
-      description: p.invoice ? `Payment for ${p.invoice.invoiceNumber} (${METHOD_LABEL[p.method]})` : `Payment against opening balance (${METHOD_LABEL[p.method]})`,
+      description: `${paidFor(p)} (${METHOD_LABEL[p.method]})`,
       debit: new Decimal(0),
       credit: new Decimal(p.amount),
-      invoiceId: p.invoiceId,
+      invoiceId: presentPayment(p).invoice?.id ?? null,
     })),
   ].sort((a, b) => a.date - b.date || (a.type === b.type ? a.createdAt - b.createdAt : a.type === "INVOICE" ? -1 : 1));
 

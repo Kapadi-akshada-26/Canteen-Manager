@@ -129,12 +129,16 @@ export default function PaymentsPage() {
                     </Link>
                   </TableCell>
                   <TableCell>
-                    {p.invoice ? (
-                      <Link to={`/billing/${p.invoice.id}`} className="font-medium text-primary hover:underline">
-                        {p.invoice.invoiceNumber}
-                      </Link>
-                    ) : (
-                      <span className="text-muted-foreground">Opening balance</span>
+                    {p.allocations.map((a) =>
+                      a.invoice ? (
+                        <Link key={a.id} to={`/billing/${a.invoice.id}`} className="block font-medium text-primary hover:underline">
+                          {a.invoice.invoiceNumber}
+                        </Link>
+                      ) : (
+                        <span key={a.id} className="block text-muted-foreground">
+                          Opening balance
+                        </span>
+                      ),
                     )}
                   </TableCell>
                   <TableCell>{methodLabel(p.method)}</TableCell>

@@ -12,7 +12,7 @@ before(async () => {
   co = (await api.call("POST", "/companies", { name: `Reports Co ${sfx}`, contactPerson: "R C", phone: "7777777777" })).body.company;
   item = (await api.call("POST", "/food-items", { name: `Poha ${sfx}`, category: "BREAKFAST", price: 25 })).body.item;
   const mk = async (date, qty, status) => {
-    const o = (await api.call("POST", "/orders", { companyId: co.id, orderDate: date, items: [{ foodItemId: item.id, quantity: qty }] })).body.order;
+    const o = (await api.call("POST", "/orders", { companyId: co.id, orderDate: date, mealSession: "LUNCH", items: [{ foodItemId: item.id, quantity: qty }] })).body.order;
     await api.call("PATCH", `/orders/${o.id}/status`, { status });
   };
   await mk("2025-03-03", 4, "DELIVERED"); // 100, week of Mon 3 Mar
@@ -90,7 +90,7 @@ test("business settings: defaults, validation and save", async () => {
 
 test("dashboard cards: today's open orders, menu picks, top companies and invoice summary", async () => {
   const todayIST = new Date(Date.now() + 5.5 * 3600 * 1000).toISOString().slice(0, 10);
-  const o = (await api.call("POST", "/orders", { companyId: co.id, orderDate: todayIST, items: [{ foodItemId: item.id, quantity: 2 }] })).body.order;
+  const o = (await api.call("POST", "/orders", { companyId: co.id, orderDate: todayIST, mealSession: "LUNCH", items: [{ foodItemId: item.id, quantity: 2 }] })).body.order;
   const r = await api.call("GET", "/dashboard");
   assert.equal(r.status, 200);
   const q = r.body.queue.orders.find((x) => x.id === o.id);

@@ -81,6 +81,8 @@ If the build fails, open **Logs**. The most common causes are a typo in `DATABAS
 ## Things to know
 
 - **The free server sleeps.** After 15 minutes with no visits, Render stops the API. The next visit wakes it, which takes about a minute. The login page wakes it as soon as it opens, and if a request still fails, wait a moment and try again. Render's paid Starter plan removes the sleep.
+- **Regular orders need the server awake.** Each day's scheduled orders are created when the server wakes, so open MealFlow once each day. A day on which nobody opens it is not filled in later by itself.
+- **Updating:** `prisma migrate deploy` runs on each deploy. Before an update that changes the database, take a backup, because migrations can't be undone automatically.
 - **Updates deploy themselves.** When you merge a pull request into `main`, Render and Vercel both redeploy. New database migrations are applied by Render's build automatically.
 - **Changing `VITE_API_URL`** only takes effect after a new deploy on Vercel (**Deployments** > **...** > **Redeploy**), because Vite builds it into the site.
 - **The admin login** is created only once. Later deploys leave it unchanged, and you may delete `ADMIN_PASSWORD` from Render's environment after the first deploy.
@@ -103,4 +105,4 @@ The API tests use a separate database that they delete and re-create every run. 
    npm test
    ```
 
-   It creates `mealflow_test`, applies the migrations and runs 32 checks: login and lockout, companies, menu, orders and price snapshots, invoices and GST, payments (including two at once), the ledger, PDFs, reports, the dashboard and settings. The last lines should say `# pass 32` and `# fail 0`.
+   It creates `mealflow_test`, applies the migrations and runs 33 checks: login and lockout, companies, menu, orders and price snapshots, invoices and GST, payments (including two at once), the ledger, PDFs, reports, the dashboard and settings. The last lines should say `# pass 33` and `# fail 0`.

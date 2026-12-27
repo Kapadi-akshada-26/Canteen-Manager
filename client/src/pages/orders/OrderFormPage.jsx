@@ -4,7 +4,7 @@ import { ArrowLeft, Loader2, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { api, errorMessage } from "@/lib/api";
 import { useFetch } from "@/hooks/useFetch";
-import { CATEGORIES, formatCurrency, toDateInput, todayISO } from "@/lib/format";
+import { CATEGORIES, MEAL_SESSIONS, formatCurrency, nowInIndia, toDateInput, todayISO } from "@/lib/format";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -30,6 +30,10 @@ export default function OrderFormPage() {
 
   const [companyId, setCompanyId] = useState(searchParams.get("companyId") ?? "");
   const [orderDate, setOrderDate] = useState(todayISO());
+  const [mealSession, setMealSession] = useState("");
+  const [placedAt, setPlacedAt] = useState(nowInIndia);
+  const [deliveryTime, setDeliveryTime] = useState("");
+  const [reason, setReason] = useState("");
   const [notes, setNotes] = useState("");
   // "+ Add" on a dish (menu or dashboard) opens a new order with that dish already on it
   const [lines, setLines] = useState(() => [newLine(isEdit ? "" : (searchParams.get("item") ?? ""))]);
@@ -42,6 +46,8 @@ export default function OrderFormPage() {
     if (!existing) return;
     setCompanyId(String(existing.companyId));
     setOrderDate(toDateInput(existing.orderDate));
+    setMealSession(existing.mealSession);
+    setDeliveryTime(existing.requestedDeliveryTime ?? "");
     setNotes(existing.notes ?? "");
     setLines(existing.items.map((i) => newLine(i.foodItemId, i.quantity)));
   }, [existing]);
@@ -88,6 +94,9 @@ export default function OrderFormPage() {
     })).filter((g) => g.items.length);
   }
 
+  // Once an order is confirmed, every change needs a reason for the order's history
+  const needsReason = isEdit && existing && existing.status !== "PENDING";
+
   async function handleSubmit(e) {
     e.preventDefault();
     const items = lines
@@ -99,7 +108,15 @@ export default function OrderFormPage() {
 
     setSaving(true);
     try {
-      const body = { companyId: Number(companyId), orderDate, notes, items };
+      const body = {
+        companyId: Number(companyId),
+        orderDate,
+        mealSession,
+        requestedDeliveryTime: deliveryTime,
+        notes,
+        items,
+        ...(isEdit ? { reason } : { placedAt: `${placedAt}:00+05:30` }),
+      };
       const res = isEdit ? await api.put(`/orders/${id}`, body) : await api.post("/orders", body);
       toast.success(isEdit ? "Order updated" : `Order ${res.data.order.orderNumber} created`);
       navigate(`/orders/${res.data.order.id}`);
@@ -221,9 +238,37 @@ export default function OrderFormPage() {
                 <Input id="o-date" type="date" required value={orderDate} onChange={(e) => setOrderDate(e.target.value)} />
               </div>
               <div className="space-y-1.5">
+                <Label htmlFor="o-meal">Meal *</Label>
+                <NativeSelect id="o-meal" value={mealSession} onChange={(e) => setMealSession(e.target.value)} required>
+                  <option value="">Choose a meal…</option>
+                  {MEAL_SESSIONS.map((m) => (
+                    <option key={m.value} value={m.value}>
+                      {m.label}
+                    </option>
+                  ))}
+                </NativeSelect>
+              </div>
+              {!isEdit && (
+                <div className="space-y-1.5">
+                  <Label htmlFor="o-placed">Order received at *</Label>
+                  <Input id="o-placed" type="datetime-local" required value={placedAt} onChange={(e) => setPlacedAt(e.target.value)} />
+                </div>
+              )}
+              <div className="space-y-1.5">
+                <Label htmlFor="o-time">Deliver by</Label>
+                <Input id="o-time" type="time" value={deliveryTime} onChange={(e) => setDeliveryTime(e.target.value)} />
+              </div>
+              <div className="space-y-1.5">
                 <Label htmlFor="o-notes">Notes</Label>
                 <Textarea id="o-notes" rows={3} value={notes} onChange={(e) => setNotes(e.target.value)} />
               </div>
+              {needsReason && (
+                <div className="space-y-1.5">
+                  <Label htmlFor="o-reason">Reason for change *</Label>
+                  <Input id="o-reason" required maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)} />
+                  <p className="text-xs text-muted-foreground">This order is already confirmed. The original stays in its history.</p>
+                </div>
+              )}
             </CardContent>
           </Card>
 

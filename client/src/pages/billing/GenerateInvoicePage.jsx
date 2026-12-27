@@ -4,7 +4,7 @@ import { ArrowLeft, Loader2, FileCheck2, Info } from "lucide-react";
 import { toast } from "sonner";
 import { api, errorMessage } from "@/lib/api";
 import { useDebounced, useFetch } from "@/hooks/useFetch";
-import { BILLING_CYCLES, formatCurrency, formatDate, periodFor, previousPeriod, todayISO } from "@/lib/format";
+import { BILLING_CYCLES, formatCurrency, formatDate, mealLabel, periodFor, previousPeriod, todayISO } from "@/lib/format";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -204,8 +204,11 @@ export default function GenerateInvoicePage() {
                 </TableHeader>
                 <TableBody>
                   {preview.items.map((i) => (
-                    <TableRow key={`${i.foodItemId}-${i.unitPrice}`}>
-                      <TableCell className="font-medium">{i.description}</TableCell>
+                    <TableRow key={`${i.mealSession}-${i.foodItemId}-${i.unitPrice}`}>
+                      <TableCell className="font-medium">
+                        {i.description}
+                        <p className="text-xs font-normal text-muted-foreground">{mealLabel(i.mealSession)}</p>
+                      </TableCell>
                       <TableCell className="text-right tabular-nums">{i.quantity}</TableCell>
                       <TableCell className="text-right tabular-nums">{formatCurrency(i.unitPrice)}</TableCell>
                       <TableCell className="text-right tabular-nums">{formatCurrency(i.lineTotal)}</TableCell>

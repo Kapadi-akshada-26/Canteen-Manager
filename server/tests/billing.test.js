@@ -6,7 +6,7 @@ let api, co, thali, tea, o1, o4, inv, inv2, p1;
 const sfx = uid();
 
 async function order(date, items, status) {
-  const o = (await api.call("POST", "/orders", { companyId: co.id, orderDate: date, items })).body.order;
+  const o = (await api.call("POST", "/orders", { companyId: co.id, orderDate: date, mealSession: "LUNCH", items })).body.order;
   if (status) await api.call("PATCH", `/orders/${o.id}/status`, { status });
   return o;
 }
@@ -54,7 +54,7 @@ test("invoice links its orders, locks them and can't bill them twice", async () 
   assert.equal(r.body.order.invoice?.id, inv.id);
   r = await api.call("PATCH", `/orders/${o1.id}/status`, { status: "CONFIRMED" });
   assert.equal(r.status, 409, "billed orders are locked");
-  r = await api.call("PUT", `/orders/${o1.id}`, { companyId: co.id, orderDate: "2026-11-03", items: [{ foodItemId: tea.id, quantity: 1 }] });
+  r = await api.call("PUT", `/orders/${o1.id}`, { companyId: co.id, orderDate: "2026-11-03", mealSession: "LUNCH", items: [{ foodItemId: tea.id, quantity: 1 }] });
   assert.equal(r.status, 409, "billed orders can't be edited");
 
   r = await api.call("GET", `/invoices/${inv.id}`);
@@ -138,6 +138,19 @@ test("invoice PDF downloads as a real PDF", async () => {
   const bytes = Buffer.from(await res.arrayBuffer());
   assert.equal(bytes.subarray(0, 5).toString(), "%PDF-");
   assert.ok(bytes.length > 1500);
+});
+
+test("small bill is a single 80 mm wide page", async () => {
+  const res = await api.call("GET", `/invoices/${inv.id}/pdf?size=80mm`, undefined, { raw: true });
+  assert.equal(res.status, 200);
+  assert.match(res.headers.get("content-disposition"), new RegExp(`${inv.invoiceNumber}-bill\\.pdf`));
+  const pdf = Buffer.from(await res.arrayBuffer()).toString("latin1");
+  const pages = [...pdf.matchAll(/\/MediaBox \[0 0 ([\d.]+) ([\d.]+)\]/g)];
+  assert.equal(pages.length, 1);
+  assert.equal(Math.round((Number(pages[0][1]) / 72) * 25.4), 80);
+
+  const bad = await api.call("GET", `/invoices/${inv.id}/pdf?size=huge`);
+  assert.equal(bad.status, 400);
 });
 
 test("deleting a payment re-opens the invoice; invoices with payments can't be deleted", async () => {

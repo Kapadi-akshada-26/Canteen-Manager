@@ -1,9 +1,20 @@
 import { prisma } from "../../lib/prisma.js";
 import { AppError } from "../../utils/AppError.js";
 import { buildDraft, createInvoice, deleteInvoice } from "./invoices.service.js";
+import { renderBillPdf } from "./pdf/billPdf.js";
 import { renderInvoicePdf } from "./pdf/invoicePdf.js";
 import { getSettings } from "../settings/settings.js";
 import { Decimal } from "../../lib/money.js";
+
+// An order on an invoice with its lines, so every billed amount can be traced back
+const billedOrder = {
+  id: true,
+  orderNumber: true,
+  orderDate: true,
+  mealSession: true,
+  totalAmount: true,
+  items: { orderBy: { id: "asc" }, select: { id: true, itemName: true, quantity: true, unitPrice: true, lineTotal: true } },
+};
 
 export async function previewInvoice(req, res) {
   const draft = await buildDraft(prisma, req.valid.query);
@@ -53,13 +64,15 @@ export async function getInvoice(req, res) {
       items: { orderBy: { id: "asc" } },
       orders: {
         orderBy: [{ orderDate: "asc" }, { id: "asc" }],
-        select: { id: true, orderNumber: true, orderDate: true, totalAmount: true },
+        select: { ...billedOrder, placedAt: true, deliveredAt: true },
       },
-      payments: { orderBy: [{ paymentDate: "asc" }, { id: "asc" }] },
+      allocations: { orderBy: [{ payment: { paymentDate: "asc" } }, { id: "asc" }], include: { payment: true } },
     },
   });
   if (!invoice) throw new AppError(404, "Invoice not found");
-  res.json({ invoice });
+  // Each payment is shown with the part of it that went to this invoice
+  const { allocations, ...rest } = invoice;
+  res.json({ invoice: { ...rest, payments: allocations.map(({ payment, amount }) => ({ ...payment, paymentTotal: payment.amount, amount })) } });
 }
 
 export async function removeInvoice(req, res) {
@@ -67,14 +80,14 @@ export async function removeInvoice(req, res) {
   res.json({ message: "Invoice deleted. Its orders are unbilled again." });
 }
 
-// GET /api/invoices/:id/pdf: downloads the invoice as a PDF
+// GET /api/invoices/:id/pdf: the invoice as a PDF. ?size=80mm gives the small receipt-printer bill, otherwise A4
 export async function invoicePdf(req, res) {
   const invoice = await prisma.invoice.findUnique({
     where: { id: req.valid.params.id },
     include: {
       company: true,
       items: { orderBy: { id: "asc" } },
-      orders: { select: { id: true } },
+      orders: { orderBy: [{ orderDate: "asc" }, { id: "asc" }], select: billedOrder },
     },
   });
   if (!invoice) throw new AppError(404, "Invoice not found");
@@ -90,6 +103,7 @@ export async function invoicePdf(req, res) {
   const account = { previousBalance: outstanding.sub(thisDue), totalPayable: outstanding };
 
   res.setHeader("Content-Type", "application/pdf");
-  res.setHeader("Content-Disposition", `attachment; filename="${invoice.invoiceNumber}.pdf"`);
-  renderInvoicePdf(res, { invoice, settings, account });
+  const small = req.valid.query.size === "80mm";
+  res.setHeader("Content-Disposition", `attachment; filename="${invoice.invoiceNumber}${small ? "-bill" : ""}.pdf"`);
+  (small ? renderBillPdf : renderInvoicePdf)(res, { invoice, settings, account });
 }

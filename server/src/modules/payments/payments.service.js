@@ -26,65 +26,82 @@ async function adjustInvoicePaid(tx, invoiceId, companyId, delta) {
       AND amountPaid + ${d} >= 0`;
 }
 
-// Opening balance still owed = opening balance - payments not linked to an invoice
+// Opening balance still owed = opening balance - payments allocated to it
 export async function openingBalanceDue(db, companyId) {
   const [company, paid] = await Promise.all([
     db.company.findUnique({ where: { id: companyId }, select: { openingBalance: true } }),
-    db.payment.aggregate({ where: { companyId, invoiceId: null }, _sum: { amount: true } }),
+    db.paymentAllocation.aggregate({ where: { invoiceId: null, payment: { companyId } }, _sum: { amount: true } }),
   ]);
   return new Decimal(company?.openingBalance ?? 0).sub(paid._sum.amount ?? 0);
 }
 
-export async function recordPayment(data) {
+export const paymentInclude = {
+  allocations: { orderBy: { id: "asc" }, include: { invoice: { select: { id: true, invoiceNumber: true } } } },
+};
+
+// Adds `invoice` for the usual case of a payment that is all for one invoice
+export const presentPayment = (p) => ({ ...p, invoice: p.allocations.length === 1 ? p.allocations[0].invoice : null });
+
+async function payInvoice(tx, companyId, invoiceId, amount) {
+  const invoice = await tx.invoice.findUnique({ where: { id: invoiceId } });
+  if (!invoice || invoice.companyId !== companyId) {
+    throw new AppError(400, "That invoice does not belong to this company");
+  }
+  const changed = await adjustInvoicePaid(tx, invoiceId, companyId, amount);
+  if (changed === 0) {
+    const fresh = await tx.invoice.findUnique({ where: { id: invoiceId } });
+    const due = new Decimal(fresh.totalAmount).sub(fresh.amountPaid);
+    throw new AppError(
+      400,
+      due.lte(0)
+        ? `${fresh.invoiceNumber} is already fully paid`
+        : `Payment of ${fmt(amount)} is more than the ${fmt(due)} still due on ${fresh.invoiceNumber}`,
+    );
+  }
+}
+
+async function payOpeningBalance(tx, companyId, amount) {
+  // Lock the company row so two opening-balance payments can't both pass the check
+  await tx.$queryRaw`SELECT id FROM Company WHERE id = ${companyId} FOR UPDATE`;
+  const due = await openingBalanceDue(tx, companyId);
+  if (amount.gt(due)) {
+    throw new AppError(
+      400,
+      due.lte(0)
+        ? "This company has no opening balance left to pay. Choose an invoice."
+        : `Payment of ${fmt(amount)} is more than the ${fmt(due)} opening balance still due`,
+    );
+  }
+}
+
+export async function recordPayment({ allocations, ...data }) {
+  // Always the same order, so two split payments can't wait for each other
+  const parts = [...allocations].sort((a, b) => (a.invoiceId ?? 0) - (b.invoiceId ?? 0));
   return prisma.$transaction(async (tx) => {
     const company = await tx.company.findUnique({ where: { id: data.companyId } });
     if (!company) throw new AppError(400, "Company does not exist");
-    const amount = new Decimal(data.amount);
 
-    if (data.invoiceId) {
-      const invoice = await tx.invoice.findUnique({ where: { id: data.invoiceId } });
-      if (!invoice || invoice.companyId !== data.companyId) {
-        throw new AppError(400, "That invoice does not belong to this company");
-      }
-      const changed = await adjustInvoicePaid(tx, data.invoiceId, data.companyId, amount);
-      if (changed === 0) {
-        const fresh = await tx.invoice.findUnique({ where: { id: data.invoiceId } });
-        const due = new Decimal(fresh.totalAmount).sub(fresh.amountPaid);
-        throw new AppError(
-          400,
-          due.lte(0)
-            ? `${fresh.invoiceNumber} is already fully paid`
-            : `Payment of ${fmt(amount)} is more than the ${fmt(due)} still due on ${fresh.invoiceNumber}`,
-        );
-      }
-    } else {
-      // Lock the company row so two opening-balance payments can't both pass the check
-      await tx.$queryRaw`SELECT id FROM Company WHERE id = ${data.companyId} FOR UPDATE`;
-      const due = await openingBalanceDue(tx, data.companyId);
-      if (amount.gt(due)) {
-        throw new AppError(
-          400,
-          due.lte(0)
-            ? "This company has no opening balance left to pay. Choose an invoice."
-            : `Payment of ${fmt(amount)} is more than the ${fmt(due)} opening balance still due`,
-        );
-      }
+    for (const { invoiceId, amount } of parts) {
+      if (invoiceId) await payInvoice(tx, data.companyId, invoiceId, new Decimal(amount));
+      else await payOpeningBalance(tx, data.companyId, new Decimal(amount));
     }
 
-    return tx.payment.create({
-      data: { ...data, amount },
-      include: { invoice: { select: { id: true, invoiceNumber: true } } },
+    const payment = await tx.payment.create({
+      data: { ...data, amount: new Decimal(data.amount), allocations: { create: parts } },
+      include: paymentInclude,
     });
+    return presentPayment(payment);
   });
 }
 
-// Deletes a payment entered by mistake and gives the amount back to the invoice
+// Deletes a payment entered by mistake and gives the amounts back to its invoices
 export async function deletePayment(id) {
   return prisma.$transaction(async (tx) => {
-    const payment = await tx.payment.findUnique({ where: { id } });
+    const payment = await tx.payment.findUnique({ where: { id }, include: { allocations: { orderBy: { invoiceId: "asc" } } } });
     if (!payment) throw new AppError(404, "Payment not found");
-    if (payment.invoiceId) {
-      const changed = await adjustInvoicePaid(tx, payment.invoiceId, payment.companyId, new Decimal(payment.amount).neg());
+    for (const a of payment.allocations) {
+      if (!a.invoiceId) continue;
+      const changed = await adjustInvoicePaid(tx, a.invoiceId, payment.companyId, new Decimal(a.amount).neg());
       if (changed === 0) throw new AppError(409, "Could not update the invoice for this payment");
     }
     await tx.payment.delete({ where: { id } });

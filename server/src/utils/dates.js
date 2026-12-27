@@ -21,3 +21,22 @@ export function monthStart(date) {
 }
 
 export const toISODate = (d) => d.toISOString().slice(0, 10);
+
+export const businessToday = () => dateOnlyUTC(businessDateString());
+
+// 0 = Monday ... 6 = Sunday
+export const weekdayIndex = (date) => (date.getUTCDay() + 6) % 7;
+
+// Turns the order list's date / week / month filters into from and to dates
+export function dateWindow({ date, week, month, from, to }) {
+  if (date) return { from: date, to: date };
+  if (week) {
+    const monday = addDays(week, -weekdayIndex(week));
+    return { from: monday, to: addDays(monday, 6) };
+  }
+  if (month) {
+    const first = dateOnlyUTC(`${month}-01`);
+    return { from: first, to: new Date(Date.UTC(first.getUTCFullYear(), first.getUTCMonth() + 1, 0)) };
+  }
+  return { from, to };
+}

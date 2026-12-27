@@ -15,7 +15,7 @@ export function formatDate(value) {
 
 export function formatDateTime(value) {
   if (!value) return "—";
-  return new Date(value).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" });
+  return new Date(value).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Kolkata" });
 }
 
 // "YYYY-MM-DD" for <input type="date">
@@ -24,8 +24,19 @@ export function toDateInput(value) {
 }
 
 export function todayISO() {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  return nowInIndia().slice(0, 10);
+}
+
+// The date and time in India right now as "YYYY-MM-DDTHH:MM", for <input type="datetime-local">
+export function nowInIndia() {
+  return new Date(Date.now() + 5.5 * 60 * 60 * 1000).toISOString().slice(0, 16);
+}
+
+// "13:30" -> "1:30 pm"
+export function formatTime(value) {
+  if (!value) return "—";
+  const [h, m] = value.split(":").map(Number);
+  return `${h % 12 || 12}:${String(m).padStart(2, "0")} ${h < 12 ? "am" : "pm"}`;
 }
 
 export const CATEGORIES = [
@@ -36,6 +47,26 @@ export const CATEGORIES = [
   { value: "OTHERS", label: "Others" },
 ];
 export const categoryLabel = (v) => CATEGORIES.find((c) => c.value === v)?.label ?? v;
+
+export const MEAL_SESSIONS = [
+  { value: "BREAKFAST", label: "Breakfast" },
+  { value: "MID_MORNING", label: "Mid-morning snacks" },
+  { value: "LUNCH", label: "Lunch" },
+  { value: "EVENING_SNACKS", label: "Evening snacks" },
+  { value: "DINNER", label: "Dinner" },
+  { value: "OTHER", label: "Other" },
+];
+export const mealLabel = (v) => MEAL_SESSIONS.find((m) => m.value === v)?.label ?? v;
+
+export const DELIVERY_STATUSES = [
+  { value: "PENDING", label: "Not delivered yet" },
+  { value: "DELIVERED", label: "Delivered" },
+  { value: "UNDELIVERED", label: "Not delivered (failed)" },
+  { value: "CANCELLED", label: "Cancelled" },
+];
+export const deliveryLabel = (v) => DELIVERY_STATUSES.find((s) => s.value === v)?.label ?? v;
+
+export const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((label, i) => ({ value: i + 1, label }));
 
 export const BILLING_CYCLES = [
   { value: "DAILY", label: "Daily" },

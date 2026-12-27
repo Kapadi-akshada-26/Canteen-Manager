@@ -2,6 +2,7 @@ import { Router } from "express";
 import { prisma } from "../../lib/prisma.js";
 import { Decimal, sum } from "../../lib/money.js";
 import { addDays, businessDateString, dateOnlyUTC, monthStart, toISODate } from "../../utils/dates.js";
+import { paymentInclude, presentPayment } from "../payments/payments.service.js";
 import { salesOverTime, outstandingByCompany, companyRevenue, topItems } from "../reports/reports.service.js";
 
 const router = Router();
@@ -25,7 +26,7 @@ router.get("/", async (_req, res) => {
       outstandingByCompany(),
       salesOverTime(chartFrom, today, "day"),
       prisma.order.groupBy({ by: ["status"], where: { orderDate: { gte: monthFrom, lte: today } }, _count: { _all: true }, _sum: { totalAmount: true } }),
-      prisma.payment.findMany({ orderBy: [{ createdAt: "desc" }], take: 8, include: { company: { select: { name: true } }, invoice: { select: { invoiceNumber: true } } } }),
+      prisma.payment.findMany({ orderBy: [{ createdAt: "desc" }], take: 8, include: { company: { select: { name: true } }, ...paymentInclude } }),
       prisma.invoice.findMany({ orderBy: [{ createdAt: "desc" }], take: 8, include: { company: { select: { name: true } } } }),
     ]);
 
@@ -36,7 +37,7 @@ router.get("/", async (_req, res) => {
     companyRevenue(monthFrom, today),
     topItems(popularFrom, today, 6),
     prisma.order.findMany({
-      where: { orderDate: today, status: { in: ["PENDING", "CONFIRMED"] } },
+      where: { orderDate: today, deliveryStatus: "PENDING" },
       orderBy: [{ createdAt: "asc" }],
       take: 6,
       select: {
@@ -48,7 +49,7 @@ router.get("/", async (_req, res) => {
         _count: { select: { items: true } },
       },
     }),
-    prisma.order.count({ where: { orderDate: today, status: { in: ["PENDING", "CONFIRMED"] } } }),
+    prisma.order.count({ where: { orderDate: today, deliveryStatus: "PENDING" } }),
     prisma.invoice.aggregate({
       where: { invoiceDate: { gte: monthFrom, lte: today } },
       _count: { _all: true },
@@ -88,15 +89,19 @@ router.get("/", async (_req, res) => {
   });
 
   const recent = [
-    ...recentPayments.map((p) => ({
+    ...recentPayments.map(presentPayment).map((p) => ({
       type: "PAYMENT",
       id: p.id,
       at: p.createdAt,
       date: p.paymentDate,
       company: p.company.name,
-      label: p.invoice ? `Payment for ${p.invoice.invoiceNumber}` : "Opening balance payment",
+      label: p.invoice
+        ? `Payment for ${p.invoice.invoiceNumber}`
+        : p.allocations.length > 1
+          ? `Payment for ${p.allocations.length} dues`
+          : "Opening balance payment",
       amount: p.amount,
-      linkId: p.invoiceId,
+      linkId: p.invoice?.id ?? null,
     })),
     ...recentInvoices.map((i) => ({
       type: "INVOICE",
