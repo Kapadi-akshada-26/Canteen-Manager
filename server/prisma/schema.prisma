@@ -53,6 +53,7 @@ enum OrderChangeAction {
   UNDELIVERED
   CANCELLED
   REOPENED
+  RESTORED
 }
 
 enum ScheduleStatus {
@@ -367,4 +368,31 @@ model BusinessSettings {
 model Sequence {
   key   String @id @db.VarChar(30)
   value Int    @default(0)
+}
+
+enum DeletedRecordType {
+  ORDER
+  INVOICE
+  PAYMENT
+  COMPANY
+  FOOD_ITEM
+}
+
+// The recycle bin. The record itself is really deleted, so no list, total or bill can include it by
+// mistake; the full copy kept here is used to put it back. Rows are never removed.
+model DeletedRecord {
+  id         Int               @id @default(autoincrement())
+  type       DeletedRecordType
+  recordId   Int
+  // e.g. "ORD-2026-00012"
+  label      String            @db.VarChar(191)
+  summary    String            @db.VarChar(500)
+  data       Json
+  reason     String?           @db.VarChar(500)
+  deletedBy  String            @db.VarChar(100)
+  deletedAt  DateTime          @default(now())
+  restoredBy String?           @db.VarChar(100)
+  restoredAt DateTime?
+
+  @@index([type, recordId])
 }

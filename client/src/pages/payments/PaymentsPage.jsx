@@ -1,8 +1,7 @@
 import { useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { Plus, Trash2, X } from "lucide-react";
-import { toast } from "sonner";
-import { api, errorMessage } from "@/lib/api";
+import { confirmDelete } from "@/lib/remove";
 import { useFetch } from "@/hooks/useFetch";
 import { PAYMENT_METHODS, formatCurrency, formatDate, methodLabel } from "@/lib/format";
 import { Button } from "@/components/ui/button";
@@ -41,14 +40,7 @@ export default function PaymentsPage() {
   const payments = data?.payments ?? [];
 
   async function remove(p) {
-    if (!window.confirm(`Delete the payment of ${formatCurrency(p.amount)} from ${p.company.name}?`)) return;
-    try {
-      await api.delete(`/payments/${p.id}`);
-      toast.success("Payment deleted");
-      reload();
-    } catch (err) {
-      toast.error(errorMessage(err));
-    }
+    if (await confirmDelete(`/payments/${p.id}`, `Payment of ${formatCurrency(p.amount)} from ${p.company.name}`)) reload();
   }
 
   return (

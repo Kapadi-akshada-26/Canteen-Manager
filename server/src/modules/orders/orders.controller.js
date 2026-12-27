@@ -74,6 +74,9 @@ export async function patchOrderDelivery(req, res) {
 }
 
 export async function removeOrder(req, res) {
-  await deleteOrder(req.valid.params.id);
+  await deleteOrder(req.valid.params.id, {
+    reason: req.valid.body.reason,
+    deletedBy: await adminName(req),
+  });
   res.json({ message: "Order deleted" });
 }

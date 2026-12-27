@@ -48,7 +48,7 @@ In development the client forwards `/api` requests to the server, so no extra co
 | `npm run db:deploy` | Apply existing migrations (production) |
 | `npm run db:seed` | Create the admin from `ADMIN_*` in `.env` (skips if it exists) |
 | `npm run db:studio` | Browse the database in Prisma Studio |
-| `npm test` | Run the 45 API tests against a throw-away `TEST_DATABASE_URL` database (see DEPLOY.md) |
+| `npm test` | Run the 51 API tests against a throw-away `TEST_DATABASE_URL` database (see DEPLOY.md) |
 
 ## API
 
@@ -80,6 +80,9 @@ In development the client forwards `/api` requests to the server, so no extra co
 | GET / DELETE | `/api/invoices/:id` | Bearer | Details / delete (only without payments; orders become unbilled) |
 | GET / POST | `/api/payments` | Bearer | List (`companyId`, `invoiceId`, `method`, `from`, `to`) / record, for one invoice (`invoiceId`) or split over several (`allocations`) |
 | DELETE | `/api/payments/:id` | Bearer | Remove a payment entered by mistake |
+| POST | `/api/recycle-bin/unlock` | Bearer | `{ password }` → `{ token }` for 15 minutes, sent as `X-Recycle-Bin-Token` |
+| GET | `/api/recycle-bin` | Bearer + bin token | Deleted records (`type`, `page`) |
+| POST | `/api/recycle-bin/:id/restore` | Bearer + bin token | Put a record back, or say why not |
 | GET | `/api/companies/:id/ledger` | Bearer | Opening balance, invoices and payments with running balance |
 | GET | `/api/companies/:id/payables` | Bearer | Open invoices and opening balance still due |
 | GET | `/api/invoices/:id/pdf` | Bearer | Download the invoice PDF (A4), or the small receipt-printer bill with `?size=80mm` |
@@ -106,6 +109,7 @@ See `server/prisma/schema.prisma`. Key rules:
 - **Billing cycle per company** (daily, weekly or monthly) pre-selects the invoice period.
 - **Order history:** every change to an order writes an `OrderChange` row with who, when, why, what changed and a full copy of the order, so the order as first confirmed is never lost.
 - **Recurring schedules** create normal pending orders. A unique key on schedule and date means a date is never created twice, and an existing order is never overwritten. The server creates today's orders at startup and checks every 5 minutes while it runs. It does not fill in past days by itself.
+- **Recycle bin:** a deleted order, invoice, payment, company or menu item is copied in full to `DeletedRecord` (with who, when and an optional `reason`) and then removed, so no total can include it. Restoring puts it back under its old number, and is refused if it would overpay an invoice, bill an order twice or change what was billed.
 - **Closed dates** stop schedules, but orders can still be added by hand.
 - **Traceable bills:** invoice lines are grouped by meal, item and price, and the invoice lists the orders behind them.
 - **Money** is `DECIMAL(12,2)`. Order and billing dates are `DATE`.

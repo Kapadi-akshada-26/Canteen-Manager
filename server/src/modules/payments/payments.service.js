@@ -1,9 +1,7 @@
 import { prisma } from "../../lib/prisma.js";
 import { Decimal, sum } from "../../lib/money.js";
 import { AppError } from "../../utils/AppError.js";
-
-// ₹12,345.50 (Indian digit grouping)
-const fmt = (d) => `₹${Number(new Decimal(d).toFixed(2)).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+import { day, moveToBin, rupees } from "../recycle-bin/bin.js";
 
 // Adds `delta` to an invoice's amountPaid and recalculates its status in one SQL statement.
 // The WHERE clause refuses the change if it would take amountPaid above the total or below 0,
@@ -55,7 +53,7 @@ async function payInvoice(tx, companyId, invoiceId, amount) {
       400,
       due.lte(0)
         ? `${fresh.invoiceNumber} is already fully paid`
-        : `Payment of ${fmt(amount)} is more than the ${fmt(due)} still due on ${fresh.invoiceNumber}`,
+        : `Payment of ${rupees(amount)} is more than the ${rupees(due)} still due on ${fresh.invoiceNumber}`,
     );
   }
 }
@@ -69,41 +67,61 @@ async function payOpeningBalance(tx, companyId, amount) {
       400,
       due.lte(0)
         ? "This company has no opening balance left to pay. Choose an invoice."
-        : `Payment of ${fmt(amount)} is more than the ${fmt(due)} opening balance still due`,
+        : `Payment of ${rupees(amount)} is more than the ${rupees(due)} opening balance still due`,
     );
   }
 }
 
-export async function recordPayment({ allocations, ...data }) {
+// Counts a payment towards its invoices and the opening balance, or refuses if any part is too much
+export async function applyAllocations(tx, companyId, allocations) {
   // Always the same order, so two split payments can't wait for each other
   const parts = [...allocations].sort((a, b) => (a.invoiceId ?? 0) - (b.invoiceId ?? 0));
+  for (const { invoiceId, amount } of parts) {
+    if (invoiceId) await payInvoice(tx, companyId, invoiceId, new Decimal(amount));
+    else await payOpeningBalance(tx, companyId, new Decimal(amount));
+  }
+}
+
+export async function recordPayment({ allocations, ...data }) {
   return prisma.$transaction(async (tx) => {
     const company = await tx.company.findUnique({ where: { id: data.companyId } });
     if (!company) throw new AppError(400, "Company does not exist");
 
-    for (const { invoiceId, amount } of parts) {
-      if (invoiceId) await payInvoice(tx, data.companyId, invoiceId, new Decimal(amount));
-      else await payOpeningBalance(tx, data.companyId, new Decimal(amount));
-    }
+    await applyAllocations(tx, data.companyId, allocations);
 
     const payment = await tx.payment.create({
-      data: { ...data, amount: new Decimal(data.amount), allocations: { create: parts } },
+      data: { ...data, amount: new Decimal(data.amount), allocations: { create: allocations } },
       include: paymentInclude,
     });
     return presentPayment(payment);
   });
 }
 
-// Deletes a payment entered by mistake and gives the amounts back to its invoices
-export async function deletePayment(id) {
+// Moves a payment entered by mistake to the recycle bin and gives the amounts back to its invoices
+export async function deletePayment(id, { reason, deletedBy }) {
   return prisma.$transaction(async (tx) => {
-    const payment = await tx.payment.findUnique({ where: { id }, include: { allocations: { orderBy: { invoiceId: "asc" } } } });
+    const payment = await tx.payment.findUnique({
+      where: { id },
+      include: {
+        company: { select: { name: true } },
+        allocations: { orderBy: { invoiceId: "asc" }, include: { invoice: { select: { invoiceNumber: true } } } },
+      },
+    });
     if (!payment) throw new AppError(404, "Payment not found");
     for (const a of payment.allocations) {
       if (!a.invoiceId) continue;
       const changed = await adjustInvoicePaid(tx, a.invoiceId, payment.companyId, new Decimal(a.amount).neg());
       if (changed === 0) throw new AppError(409, "Could not update the invoice for this payment");
     }
+    const { company, ...data } = payment;
+    await moveToBin(tx, {
+      type: "PAYMENT",
+      data: { ...data, allocations: payment.allocations.map(({ invoice: _invoice, ...a }) => a) },
+      label: `Payment of ${rupees(payment.amount)}`,
+      summary: `${company.name}, ${day(payment.paymentDate)}, for ${payment.allocations.map((a) => a.invoice?.invoiceNumber ?? "opening balance").join(", ")}`,
+      reason,
+      deletedBy,
+    });
     await tx.payment.delete({ where: { id } });
   });
 }

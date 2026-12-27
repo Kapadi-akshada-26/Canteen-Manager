@@ -2,7 +2,8 @@ import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { ArrowLeft, Download, Loader2, Printer, Trash2, Wallet } from "lucide-react";
 import { toast } from "sonner";
-import { api, downloadFile, errorMessage, printPdf } from "@/lib/api";
+import { downloadFile, errorMessage, printPdf } from "@/lib/api";
+import { confirmDelete } from "@/lib/remove";
 import { useFetch } from "@/hooks/useFetch";
 import { formatCurrency, formatDate, mealLabel, methodLabel } from "@/lib/format";
 import { Button } from "@/components/ui/button";
@@ -48,25 +49,12 @@ export default function InvoiceDetailPage() {
   }
 
   async function removeInvoice() {
-    if (!window.confirm(`Delete ${inv.invoiceNumber}? Its ${inv.orders.length} order(s) will become unbilled again.`)) return;
-    try {
-      await api.delete(`/invoices/${inv.id}`);
-      toast.success("Invoice deleted");
-      navigate("/billing");
-    } catch (err) {
-      toast.error(errorMessage(err));
-    }
+    const note = `Its ${inv.orders.length} order(s) can then be billed again.`;
+    if (await confirmDelete(`/invoices/${inv.id}`, inv.invoiceNumber, note)) navigate("/billing");
   }
 
   async function removePayment(p) {
-    if (!window.confirm(`Delete the payment of ${formatCurrency(p.amount)}?`)) return;
-    try {
-      await api.delete(`/payments/${p.id}`);
-      toast.success("Payment deleted");
-      reload();
-    } catch (err) {
-      toast.error(errorMessage(err));
-    }
+    if (await confirmDelete(`/payments/${p.id}`, `Payment of ${formatCurrency(p.paymentTotal)}`)) reload();
   }
 
   return (

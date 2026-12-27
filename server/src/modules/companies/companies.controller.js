@@ -1,5 +1,7 @@
 import { prisma } from "../../lib/prisma.js";
 import { AppError } from "../../utils/AppError.js";
+import { adminName } from "../orders/orderHistory.js";
+import { moveToBin } from "../recycle-bin/bin.js";
 import { Decimal } from "../../lib/money.js";
 import { activeWhere } from "../../utils/validators.js";
 
@@ -89,16 +91,26 @@ export async function setCompanyStatus(req, res) {
 // Only a company that was never used can be deleted. Others are deactivated, so bills and history stay complete.
 export async function deleteCompany(req, res) {
   const { id } = req.valid.params;
+  const deletedBy = await adminName(req);
   await prisma.$transaction(async (tx) => {
     const company = await tx.company.findUnique({
       where: { id },
-      include: { _count: { select: { orders: true, invoices: true, payments: true } } },
+      include: { schedules: { include: { items: true } }, _count: { select: { orders: true, invoices: true, payments: true } } },
     });
     if (!company) throw new AppError(404, "Company not found");
-    const { orders, invoices, payments } = company._count;
+    const { _count, ...data } = company;
+    const { orders, invoices, payments } = _count;
     if (orders + invoices + payments > 0) {
       throw new AppError(409, `${company.name} has orders, invoices or payments. Deactivate it instead, so its history is kept.`);
     }
+    await moveToBin(tx, {
+      type: "COMPANY",
+      data,
+      label: company.name,
+      summary: `Company, contact ${company.contactPerson}, ${company.phone}`,
+      reason: req.valid.body.reason,
+      deletedBy,
+    });
     await tx.recurringOrderSchedule.deleteMany({ where: { companyId: id } });
     await tx.company.delete({ where: { id } });
   });

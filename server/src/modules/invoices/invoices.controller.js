@@ -1,6 +1,7 @@
 import { prisma } from "../../lib/prisma.js";
 import { AppError } from "../../utils/AppError.js";
 import { buildDraft, createInvoice, deleteInvoice } from "./invoices.service.js";
+import { adminName } from "../orders/orderHistory.js";
 import { renderBillPdf } from "./pdf/billPdf.js";
 import { renderInvoicePdf } from "./pdf/invoicePdf.js";
 import { getSettings } from "../settings/settings.js";
@@ -76,7 +77,10 @@ export async function getInvoice(req, res) {
 }
 
 export async function removeInvoice(req, res) {
-  await deleteInvoice(req.valid.params.id);
+  await deleteInvoice(req.valid.params.id, {
+    reason: req.valid.body.reason,
+    deletedBy: await adminName(req),
+  });
   res.json({ message: "Invoice deleted. Its orders are unbilled again." });
 }
 

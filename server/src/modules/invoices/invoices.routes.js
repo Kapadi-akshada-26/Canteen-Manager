@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { validate } from "../../middleware/validate.js";
-import { idParam } from "../../utils/validators.js";
+import { deleteBody, idParam } from "../../utils/validators.js";
 import { createInvoiceBody, invoiceListQuery, pdfQuery, previewQuery } from "./invoices.schema.js";
 import * as c from "./invoices.controller.js";
 
@@ -11,6 +11,6 @@ router.get("/preview", validate({ query: previewQuery }), c.previewInvoice);
 router.post("/", validate({ body: createInvoiceBody }), c.postInvoice);
 router.get("/:id/pdf", validate({ params: idParam, query: pdfQuery }), c.invoicePdf);
 router.get("/:id", validate({ params: idParam }), c.getInvoice);
-router.delete("/:id", validate({ params: idParam }), c.removeInvoice);
+router.delete("/:id", validate({ params: idParam, body: deleteBody }), c.removeInvoice);
 
 export default router;

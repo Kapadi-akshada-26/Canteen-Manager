@@ -67,3 +67,6 @@ export const itemLines = z
   .refine((items) => new Set(items.map((i) => i.foodItemId)).size === items.length, {
     message: "Each item can appear only once. Increase its quantity instead.",
   });
+
+// Body of every delete request. The reason is kept in the recycle bin.
+export const deleteBody = z.object({ reason: optionalText(500) });
