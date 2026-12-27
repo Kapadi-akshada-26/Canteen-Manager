@@ -48,7 +48,7 @@ In development the client forwards `/api` requests to the server, so no extra co
 | `npm run db:deploy` | Apply existing migrations (production) |
 | `npm run db:seed` | Create the admin from `ADMIN_*` in `.env` (skips if it exists) |
 | `npm run db:studio` | Browse the database in Prisma Studio |
-| `npm test` | Run the 42 API tests against a throw-away `TEST_DATABASE_URL` database (see DEPLOY.md) |
+| `npm test` | Run the 45 API tests against a throw-away `TEST_DATABASE_URL` database (see DEPLOY.md) |
 
 ## API
 
@@ -59,13 +59,13 @@ In development the client forwards `/api` requests to the server, so no extra co
 | GET | `/api/auth/me` | Bearer | Current admin |
 | POST | `/api/auth/logout` | Bearer | Client then deletes its token |
 | GET / POST | `/api/companies` | Bearer | List (`search`, `status`) / add |
-| GET / PUT | `/api/companies/:id` | Bearer | Details with order stats / edit |
+| GET / PUT / DELETE | `/api/companies/:id` | Bearer | Details with order stats / edit / delete (only if never used) |
 | PATCH | `/api/companies/:id/status` | Bearer | `{ isActive }` |
 | GET / POST | `/api/food-items` | Bearer | List (`search`, `category`, `status`) / add |
-| PUT | `/api/food-items/:id` | Bearer | Edit (new price applies to new orders only) |
+| PUT / DELETE | `/api/food-items/:id` | Bearer | Edit (new price applies to new orders only) / delete (only if never used) |
 | PATCH | `/api/food-items/:id/status` | Bearer | `{ isActive }` |
 | GET / POST | `/api/orders` | Bearer | List (`companyId`, `status`, `deliveryStatus`, `mealSession`, `billed`, `date`, `week`, `month`, `from`, `to`, `search`, `page`) / create |
-| GET / PUT | `/api/orders/:id` | Bearer | Details with change history / edit (not when billed or cancelled; needs a `reason` once confirmed) |
+| GET / PUT / DELETE | `/api/orders/:id` | Bearer | Delete (only pending or cancelled, not billed) / details with change history / edit (not when billed or cancelled; needs a `reason` once confirmed) |
 | PATCH | `/api/orders/:id/status` | Bearer | `{ status, reason }`, blocked once billed |
 | PATCH | `/api/orders/:id/delivery` | Bearer | `{ deliveryStatus: "UNDELIVERED" or "PENDING", reason }` |
 | GET / POST | `/api/schedules` | Bearer | List (`companyId`, `status`) / add a recurring schedule |

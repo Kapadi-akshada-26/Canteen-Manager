@@ -85,3 +85,22 @@ export async function setCompanyStatus(req, res) {
   });
   res.json({ company });
 }
+
+// Only a company that was never used can be deleted. Others are deactivated, so bills and history stay complete.
+export async function deleteCompany(req, res) {
+  const { id } = req.valid.params;
+  await prisma.$transaction(async (tx) => {
+    const company = await tx.company.findUnique({
+      where: { id },
+      include: { _count: { select: { orders: true, invoices: true, payments: true } } },
+    });
+    if (!company) throw new AppError(404, "Company not found");
+    const { orders, invoices, payments } = company._count;
+    if (orders + invoices + payments > 0) {
+      throw new AppError(409, `${company.name} has orders, invoices or payments. Deactivate it instead, so its history is kept.`);
+    }
+    await tx.recurringOrderSchedule.deleteMany({ where: { companyId: id } });
+    await tx.company.delete({ where: { id } });
+  });
+  res.json({ message: "Company deleted" });
+}

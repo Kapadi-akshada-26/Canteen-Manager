@@ -10,5 +10,6 @@ router.get("/", validate({ query: foodItemListQuery }), c.listFoodItems);
 router.post("/", validate({ body: foodItemBody }), c.createFoodItem);
 router.put("/:id", validate({ params: idParam, body: foodItemBody }), c.updateFoodItem);
 router.patch("/:id/status", validate({ params: idParam, body: foodItemStatusBody }), c.setFoodItemStatus);
+router.delete("/:id", validate({ params: idParam }), c.deleteFoodItem);
 
 export default router;

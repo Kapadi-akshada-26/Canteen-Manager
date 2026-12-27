@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
-import { Loader2 } from "lucide-react";
+import { Loader2, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { api, errorMessage, fieldErrors } from "@/lib/api";
 import { CATEGORIES } from "@/lib/format";
+import { confirmDelete } from "@/lib/remove";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -42,6 +43,12 @@ export default function FoodItemFormDialog({ open, onOpenChange, item, defaultCa
     } finally {
       setSaving(false);
     }
+  }
+
+  async function handleDelete() {
+    if (!(await confirmDelete(`/food-items/${item.id}`, item.name))) return;
+    onSaved?.();
+    onOpenChange(false);
   }
 
   return (
@@ -86,6 +93,11 @@ export default function FoodItemFormDialog({ open, onOpenChange, item, defaultCa
             </div>
           </div>
           <DialogFooter>
+            {item && (
+              <Button type="button" variant="ghost" className="sm:mr-auto" onClick={handleDelete}>
+                <Trash2 /> Delete
+              </Button>
+            )}
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
               Cancel
             </Button>

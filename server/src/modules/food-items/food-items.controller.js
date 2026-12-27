@@ -1,4 +1,5 @@
 import { prisma } from "../../lib/prisma.js";
+import { AppError } from "../../utils/AppError.js";
 import { activeWhere } from "../../utils/validators.js";
 
 export async function listFoodItems(req, res) {
@@ -31,4 +32,22 @@ export async function setFoodItemStatus(req, res) {
     data: { isActive: req.valid.body.isActive },
   });
   res.json({ item });
+}
+
+// Only an item that was never used can be deleted. Others are deactivated, so old orders and bills stay complete.
+export async function deleteFoodItem(req, res) {
+  const { id } = req.valid.params;
+  await prisma.$transaction(async (tx) => {
+    const item = await tx.foodItem.findUnique({
+      where: { id },
+      include: { _count: { select: { orderItems: true, invoiceItems: true, scheduleItems: true } } },
+    });
+    if (!item) throw new AppError(404, "Menu item not found");
+    const { orderItems, invoiceItems, scheduleItems } = item._count;
+    if (orderItems + invoiceItems + scheduleItems > 0) {
+      throw new AppError(409, `${item.name} is used in orders, invoices or regular orders. Deactivate it instead.`);
+    }
+    await tx.foodItem.delete({ where: { id } });
+  });
+  res.json({ message: "Menu item deleted" });
 }

@@ -12,5 +12,6 @@ router.get("/:id", validate({ params: idParam }), c.getOrder);
 router.put("/:id", validate({ params: idParam, body: orderUpdateBody }), c.putOrder);
 router.patch("/:id/status", validate({ params: idParam, body: orderStatusBody }), c.patchOrderStatus);
 router.patch("/:id/delivery", validate({ params: idParam, body: orderDeliveryBody }), c.patchOrderDelivery);
+router.delete("/:id", validate({ params: idParam }), c.removeOrder);
 
 export default router;

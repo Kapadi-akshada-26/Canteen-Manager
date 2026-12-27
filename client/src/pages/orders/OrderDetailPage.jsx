@@ -1,10 +1,11 @@
 import { useState } from "react";
-import { Link, useParams } from "react-router-dom";
-import { ArrowLeft, Lock, Pencil, Loader2 } from "lucide-react";
+import { Link, useNavigate, useParams } from "react-router-dom";
+import { ArrowLeft, Lock, Pencil, Loader2, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { api, errorMessage } from "@/lib/api";
 import { useFetch } from "@/hooks/useFetch";
 import { STATUS_TRANSITIONS, deliveryLabel, formatCurrency, formatDate, formatDateTime, formatTime, mealLabel, statusInfo } from "@/lib/format";
+import { confirmDelete } from "@/lib/remove";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -21,6 +22,7 @@ const ACTION_VARIANT = { DELIVERED: "default", CANCELLED: "destructive" };
 
 export default function OrderDetailPage() {
   const { id } = useParams();
+  const navigate = useNavigate();
   const { data, loading, error, reload } = useFetch(`/orders/${id}`);
   const [busy, setBusy] = useState(null);
 
@@ -113,6 +115,15 @@ export default function OrderDetailPage() {
               <Button variant="outline" disabled={busy !== null} onClick={toggleUndelivered}>
                 {busy === "UNDELIVERED" && <Loader2 className="animate-spin" />}
                 {undelivered ? "Undo not delivered" : "Not delivered"}
+              </Button>
+            )}
+            {!locked && ["PENDING", "CANCELLED"].includes(order.status) && (
+              <Button
+                variant="outline"
+                disabled={busy !== null}
+                onClick={async () => (await confirmDelete(`/orders/${order.id}`, order.orderNumber)) && navigate("/orders")}
+              >
+                <Trash2 /> Delete
               </Button>
             )}
           </>

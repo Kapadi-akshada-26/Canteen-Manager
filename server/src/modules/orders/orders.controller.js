@@ -2,7 +2,7 @@ import { prisma } from "../../lib/prisma.js";
 import { AppError } from "../../utils/AppError.js";
 import { dateWindow } from "../../utils/dates.js";
 import { adminName } from "./orderHistory.js";
-import { createOrder, updateOrder, changeStatus, orderInclude, setUndelivered } from "./orders.service.js";
+import { createOrder, updateOrder, changeStatus, deleteOrder, orderInclude, setUndelivered } from "./orders.service.js";
 
 export async function listOrders(req, res) {
   const { companyId, status, deliveryStatus, mealSession, billed, search, page, pageSize } = req.valid.query;
@@ -71,4 +71,9 @@ export async function patchOrderDelivery(req, res) {
     changedBy: await adminName(req),
   });
   res.json({ order });
+}
+
+export async function removeOrder(req, res) {
+  await deleteOrder(req.valid.params.id);
+  res.json({ message: "Order deleted" });
 }

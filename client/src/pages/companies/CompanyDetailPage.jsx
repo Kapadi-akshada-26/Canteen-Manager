@@ -1,10 +1,11 @@
 import { useState } from "react";
-import { Link, useParams } from "react-router-dom";
-import { ArrowLeft, FilePlus2, Pencil, Plus, Power, Wallet } from "lucide-react";
+import { Link, useNavigate, useParams } from "react-router-dom";
+import { ArrowLeft, FilePlus2, Pencil, Plus, Power, Trash2, Wallet } from "lucide-react";
 import { toast } from "sonner";
 import { api, errorMessage } from "@/lib/api";
 import { useFetch } from "@/hooks/useFetch";
 import { cycleLabel, formatCurrency, formatDate } from "@/lib/format";
+import { confirmDelete } from "@/lib/remove";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -34,6 +35,7 @@ function Detail({ label, children }) {
 
 export default function CompanyDetailPage() {
   const { id } = useParams();
+  const navigate = useNavigate();
   const { data, loading, error, reload } = useFetch(`/companies/${id}`);
   const [editing, setEditing] = useState(false);
   const [paying, setPaying] = useState(false);
@@ -72,6 +74,12 @@ export default function CompanyDetailPage() {
           <>
             <Button variant="outline" onClick={toggleActive}>
               <Power /> {company.isActive ? "Deactivate" : "Activate"}
+            </Button>
+            <Button
+              variant="outline"
+              onClick={async () => (await confirmDelete(`/companies/${company.id}`, company.name)) && navigate("/companies")}
+            >
+              <Trash2 /> Delete
             </Button>
             <Button variant="outline" onClick={() => setEditing(true)}>
               <Pencil /> Edit

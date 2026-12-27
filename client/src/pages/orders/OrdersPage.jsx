@@ -1,8 +1,9 @@
 import { Link, useSearchParams } from "react-router-dom";
-import { Plus, Search, ChevronLeft, ChevronRight, Lock, X } from "lucide-react";
+import { Plus, Search, Trash2, ChevronLeft, ChevronRight, Lock, X } from "lucide-react";
 import { useState } from "react";
 import { useDebounced, useFetch } from "@/hooks/useFetch";
 import { DELIVERY_STATUSES, MEAL_SESSIONS, ORDER_STATUSES, formatCurrency, formatDate, mealLabel, periodFor, previousPeriod, todayISO } from "@/lib/format";
+import { confirmDelete } from "@/lib/remove";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
@@ -189,6 +190,7 @@ export default function OrdersPage() {
                 <TableHead className="text-right">Amount</TableHead>
                 <TableHead>Status</TableHead>
                 <TableHead>Billing</TableHead>
+                <TableHead />
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -217,6 +219,18 @@ export default function OrdersPage() {
                       </Link>
                     ) : (
                       "Not billed"
+                    )}
+                  </TableCell>
+                  <TableCell className="text-right">
+                    {!o.invoice && (
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        aria-label={`Delete ${o.orderNumber}`}
+                        onClick={async () => (await confirmDelete(`/orders/${o.id}`, o.orderNumber)) && reload()}
+                      >
+                        <Trash2 className="text-muted-foreground" />
+                      </Button>
                     )}
                   </TableCell>
                 </TableRow>
