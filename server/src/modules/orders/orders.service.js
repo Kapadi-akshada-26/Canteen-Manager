@@ -2,6 +2,9 @@ import { Prisma } from "@prisma/client";
 import { prisma } from "../../lib/prisma.js";
 import { nextSequence } from "../../lib/sequence.js";
 import { AppError } from "../../utils/AppError.js";
+import { businessToday } from "../../utils/dates.js";
+import { MEAL_LABEL } from "../../utils/validators.js";
+import { day, moveToBin, rupees } from "../recycle-bin/bin.js";
 import { diffSnapshots, orderSnapshot, recordChange } from "./orderHistory.js";
 
 const { Decimal } = Prisma;
@@ -183,5 +186,37 @@ export async function setUndelivered(id, undelivered, { reason = null, changedBy
       changedBy,
     });
     return tx.order.findUnique({ where: { id }, include: orderInclude });
+  });
+}
+
+/**
+ * Moves an order entered by mistake to the recycle bin, together with its history. Orders the canteen acted on
+ * (confirmed, delivered or billed) must be undone or cancelled first.
+ */
+export async function deleteOrder(id, { reason, deletedBy }) {
+  return prisma.$transaction(async (tx) => {
+    const order = await tx.order.findUnique({
+      where: { id },
+      include: { items: true, changes: true, company: { select: { name: true } }, schedule: { select: { status: true } } },
+    });
+    if (!order) throw new AppError(404, "Order not found");
+    if (order.invoiceId) throw new AppError(409, "This order is on an invoice. Delete the invoice first.");
+    if (order.status === "DELIVERED") throw new AppError(409, "This order was delivered. Undo the delivery and cancel it first.");
+    if (order.status === "CONFIRMED") throw new AppError(409, "This order is confirmed. Cancel it first.");
+    // The schedule would create the order again, because nothing is left to show it already did
+    if (order.schedule && order.schedule.status !== "CANCELLED" && order.scheduleDate >= businessToday()) {
+      throw new AppError(409, "This order comes from a regular order, which would create it again. Cancel the order instead.");
+    }
+    const { company, schedule: _schedule, ...data } = order;
+    await moveToBin(tx, {
+      type: "ORDER",
+      data,
+      label: order.orderNumber,
+      summary: `${company.name}, ${day(order.orderDate)}, ${MEAL_LABEL[order.mealSession]}, ${rupees(order.totalAmount)}`,
+      reason,
+      deletedBy,
+    });
+    const { count } = await tx.order.deleteMany({ where: { id, invoiceId: null, updatedAt: order.updatedAt } });
+    if (count === 0) throw new AppError(409, "This order changed meanwhile. Reload and try again.");
   });
 }

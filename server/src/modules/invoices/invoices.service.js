@@ -2,8 +2,8 @@ import { prisma } from "../../lib/prisma.js";
 import { nextSequence } from "../../lib/sequence.js";
 import { Decimal, round2, sum } from "../../lib/money.js";
 import { AppError } from "../../utils/AppError.js";
-
 import { MEAL_SESSIONS } from "../../utils/validators.js";
+import { day, moveToBin, rupees } from "../recycle-bin/bin.js";
 
 // Only delivered orders that are not on any invoice yet, inside the period
 const billableWhere = (companyId, periodStart, periodEnd) => ({
@@ -125,14 +125,31 @@ export async function createInvoice({ invoiceDate, notes, ...params }) {
   });
 }
 
-// Removes an invoice created by mistake. Its orders become unbilled again.
-export async function deleteInvoice(id) {
+// Moves an invoice created by mistake to the recycle bin. Its orders become unbilled again.
+export async function deleteInvoice(id, { reason, deletedBy }) {
   return prisma.$transaction(async (tx) => {
-    const invoice = await tx.invoice.findUnique({ where: { id }, include: { _count: { select: { allocations: true } } } });
+    const invoice = await tx.invoice.findUnique({
+      where: { id },
+      include: {
+        items: true,
+        orders: { include: { items: true } },
+        company: { select: { name: true } },
+        _count: { select: { allocations: true } },
+      },
+    });
     if (!invoice) throw new AppError(404, "Invoice not found");
     if (invoice._count.allocations > 0) {
       throw new AppError(409, "This invoice has payments. Delete those payments first.");
     }
+    const { company, _count, ...data } = invoice;
+    await moveToBin(tx, {
+      type: "INVOICE",
+      data,
+      label: invoice.invoiceNumber,
+      summary: `${company.name}, ${day(invoice.periodStart)} to ${day(invoice.periodEnd)}, ${invoice.orders.length} order(s), ${rupees(invoice.totalAmount)}`,
+      reason,
+      deletedBy,
+    });
     await tx.order.updateMany({ where: { invoiceId: id }, data: { invoiceId: null } });
     await tx.invoice.delete({ where: { id } });
   });

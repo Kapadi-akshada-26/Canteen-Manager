@@ -9,6 +9,7 @@ const ACTIONS = {
   UNDELIVERED: "Marked not delivered",
   CANCELLED: "Cancelled",
   REOPENED: "Reopened",
+  RESTORED: "Restored from the recycle bin",
 };
 const FIELDS = {
   company: ["Company"],

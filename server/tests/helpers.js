@@ -9,6 +9,7 @@ export async function startApi() {
   });
   const base = `http://127.0.0.1:${server.address().port}/api`;
   let token = null;
+  let binToken = null;
 
   async function call(method, url, body, { raw = false } = {}) {
     const res = await fetch(base + url, {
@@ -16,6 +17,7 @@ export async function startApi() {
       headers: {
         "content-type": "application/json",
         ...(token && { authorization: `Bearer ${token}` }),
+        ...(binToken && { "x-recycle-bin-token": binToken }),
       },
       body: body === undefined ? undefined : JSON.stringify(body),
     });
@@ -35,7 +37,7 @@ export async function startApi() {
     await prisma.$disconnect();
   }
 
-  return { call, login, close, prisma, setToken: (t) => (token = t) };
+  return { call, login, close, prisma, setToken: (t) => (token = t), setBinToken: (t) => (binToken = t) };
 }
 
 // A short unique suffix so names never clash between tests

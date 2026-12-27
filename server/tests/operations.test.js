@@ -278,3 +278,49 @@ test("one payment can be split over several invoices and the opening balance", a
   assert.equal((await get(i1)).status, "UNPAID");
   assert.equal((await api.call("GET", `/companies/${co.id}`)).body.stats.outstanding, "1700");
 });
+
+test("orders: only unbilled pending or cancelled ones can be deleted", async () => {
+  const co = await company("Delete orders");
+  const del = (o) => api.call("DELETE", `/orders/${o.id}`);
+  const pending = await order(co, "2026-10-05", "LUNCH", [line(meal, 3)]);
+  assert.equal((await del(pending)).status, 200);
+  assert.equal((await api.call("GET", `/orders/${pending.id}`)).status, 404);
+  assert.equal((await del(pending)).status, 404);
+
+  const o = await order(co, "2026-10-06", "LUNCH", [line(meal, 3)]);
+  await setStatus(o, "CONFIRMED");
+  assert.equal((await del(o)).status, 409);
+  await setStatus(o, "DELIVERED");
+  assert.equal((await del(o)).status, 409);
+  const inv = (await api.call("POST", "/invoices", { companyId: co.id, periodStart: "2026-10-01", periodEnd: "2026-10-31", invoiceDate: "2026-10-31" })).body.invoice;
+  assert.match((await del(o)).body.message, /invoice/);
+  assert.equal((await api.call("DELETE", `/invoices/${inv.id}`)).status, 200);
+  await setStatus(o, "CONFIRMED");
+  await setStatus(o, "CANCELLED");
+  assert.equal((await del(o)).status, 200);
+});
+
+test("deleting today's scheduled order is refused while its schedule would create it again", async () => {
+  const co = await company("Delete scheduled");
+  const r = await api.call("POST", "/schedules", scheduleBody(co, { autoGenerate: true, startDate: todayIST }));
+  const [o] = r.body.generated;
+  assert.equal((await api.call("DELETE", `/orders/${o.id}`)).status, 409);
+  await api.call("PATCH", `/schedules/${r.body.schedule.id}/status`, { status: "CANCELLED" });
+  assert.equal((await api.call("DELETE", `/orders/${o.id}`)).status, 200);
+  assert.equal((await generate(todayIST, co)).created.length, 0);
+});
+
+test("companies and menu items can be deleted only if they were never used", async () => {
+  const co = await company("Delete company");
+  const item = await food("Delete item", "LUNCH", 50);
+  const o = await order(co, "2026-10-07", "LUNCH", [line(item, 1)]);
+  assert.equal((await api.call("DELETE", `/companies/${co.id}`)).status, 409);
+  assert.equal((await api.call("DELETE", `/food-items/${item.id}`)).status, 409);
+  await api.call("DELETE", `/orders/${o.id}`);
+
+  await api.call("POST", "/schedules", scheduleBody(co, { items: [line(item, 5)], startDate: plus(todayIST, 1) }));
+  assert.equal((await api.call("DELETE", `/food-items/${item.id}`)).status, 409, "still on a regular order");
+  assert.equal((await api.call("DELETE", `/companies/${co.id}`)).status, 200, "its regular orders go with it");
+  assert.equal((await api.call("DELETE", `/food-items/${item.id}`)).status, 200);
+  assert.equal((await api.call("GET", `/companies/${co.id}`)).status, 404);
+});

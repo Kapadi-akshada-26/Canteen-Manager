@@ -1,4 +1,5 @@
 import { prisma } from "../../lib/prisma.js";
+import { adminName } from "../orders/orderHistory.js";
 import { deletePayment, paymentInclude, presentPayment, recordPayment } from "./payments.service.js";
 
 export async function listPayments(req, res) {
@@ -36,6 +37,9 @@ export async function postPayment(req, res) {
 }
 
 export async function removePayment(req, res) {
-  await deletePayment(req.valid.params.id);
+  await deletePayment(req.valid.params.id, {
+    reason: req.valid.body.reason,
+    deletedBy: await adminName(req),
+  });
   res.json({ message: "Payment deleted" });
 }

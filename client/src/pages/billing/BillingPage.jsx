@@ -1,7 +1,8 @@
 import { Link, useSearchParams } from "react-router-dom";
-import { FilePlus2, X } from "lucide-react";
+import { FilePlus2, Trash2, X } from "lucide-react";
 import { useFetch } from "@/hooks/useFetch";
 import { INVOICE_STATUSES, formatCurrency, formatDate } from "@/lib/format";
+import { confirmDelete } from "@/lib/remove";
 import { Button } from "@/components/ui/button";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Card } from "@/components/ui/card";
@@ -113,6 +114,7 @@ export default function BillingPage() {
                 <TableHead className="text-right">Paid</TableHead>
                 <TableHead className="text-right">Due</TableHead>
                 <TableHead>Status</TableHead>
+                <TableHead />
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -136,6 +138,20 @@ export default function BillingPage() {
                   </TableCell>
                   <TableCell>
                     <InvoiceStatusBadge status={i.status} />
+                  </TableCell>
+                  <TableCell className="text-right">
+                    {Number(i.amountPaid) === 0 && (
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        aria-label={`Delete ${i.invoiceNumber}`}
+                        onClick={async () =>
+                          (await confirmDelete(`/invoices/${i.id}`, i.invoiceNumber, "Its orders can then be billed again.")) && reload()
+                        }
+                      >
+                        <Trash2 className="text-muted-foreground" />
+                      </Button>
+                    )}
                   </TableCell>
                 </TableRow>
               ))}
