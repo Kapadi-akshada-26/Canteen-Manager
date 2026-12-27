@@ -3,6 +3,8 @@ import { nextSequence } from "../../lib/sequence.js";
 import { Decimal, round2, sum } from "../../lib/money.js";
 import { AppError } from "../../utils/AppError.js";
 
+import { MEAL_SESSIONS } from "../../utils/validators.js";
+
 // Only delivered orders that are not on any invoice yet, inside the period
 const billableWhere = (companyId, periodStart, periodEnd) => ({
   companyId,
@@ -13,7 +15,7 @@ const billableWhere = (companyId, periodStart, periodEnd) => ({
 
 /**
  * Works out what an invoice would contain, without saving anything.
- * Lines are grouped by item and saved unit price, so the same item at two prices shows as two lines.
+ * Lines are grouped by meal, item and saved unit price, so the same item at two prices shows as two lines.
  */
 export async function buildDraft(db, { companyId, periodStart, periodEnd, gstEnabled, gstRate }) {
   const company = await db.company.findUnique({ where: { id: companyId } });
@@ -28,8 +30,9 @@ export async function buildDraft(db, { companyId, periodStart, periodEnd, gstEna
   const groups = new Map();
   for (const order of orders) {
     for (const it of order.items) {
-      const key = `${it.foodItemId}|${it.unitPrice.toFixed(2)}`;
+      const key = `${order.mealSession}|${it.foodItemId}|${it.unitPrice.toFixed(2)}`;
       const g = groups.get(key) ?? {
+        mealSession: order.mealSession,
         foodItemId: it.foodItemId,
         description: it.itemName,
         unitPrice: new Decimal(it.unitPrice),
@@ -41,7 +44,10 @@ export async function buildDraft(db, { companyId, periodStart, periodEnd, gstEna
   }
   const items = [...groups.values()]
     .map((g) => ({ ...g, lineTotal: g.unitPrice.mul(g.quantity) }))
-    .sort((a, b) => a.description.localeCompare(b.description) || a.unitPrice.cmp(b.unitPrice));
+    .sort(
+      (a, b) =>
+        MEAL_SESSIONS.indexOf(a.mealSession) - MEAL_SESSIONS.indexOf(b.mealSession) || a.description.localeCompare(b.description) || a.unitPrice.cmp(b.unitPrice),
+    );
 
   const subtotal = sum(items.map((i) => i.lineTotal));
   const rate = gstEnabled ? new Decimal(gstRate) : new Decimal(0);
@@ -50,7 +56,7 @@ export async function buildDraft(db, { companyId, periodStart, periodEnd, gstEna
 
   return {
     company,
-    orders: orders.map((o) => ({ id: o.id, orderNumber: o.orderNumber, orderDate: o.orderDate, totalAmount: o.totalAmount })),
+    orders: orders.map((o) => ({ id: o.id, orderNumber: o.orderNumber, orderDate: o.orderDate, mealSession: o.mealSession, totalAmount: o.totalAmount })),
     items,
     subtotal,
     gstEnabled,
@@ -63,6 +69,12 @@ export async function buildDraft(db, { companyId, periodStart, periodEnd, gstEna
 
 export async function createInvoice({ invoiceDate, notes, ...params }) {
   return prisma.$transaction(async (tx) => {
+    // Lock the orders first, so none can be edited between adding them up and billing them
+    await tx.$queryRaw`
+      SELECT id FROM \`Order\`
+      WHERE companyId = ${params.companyId} AND status = 'DELIVERED' AND invoiceId IS NULL
+        AND orderDate BETWEEN ${params.periodStart} AND ${params.periodEnd}
+      FOR UPDATE`;
     const draft = await buildDraft(tx, params);
     if (draft.orders.length === 0) {
       throw new AppError(400, "No delivered, unbilled orders for this company in the chosen period");
@@ -87,6 +99,7 @@ export async function createInvoice({ invoiceDate, notes, ...params }) {
         notes,
         items: {
           create: draft.items.map((i) => ({
+            mealSession: i.mealSession,
             foodItemId: i.foodItemId,
             description: i.description,
             unitPrice: i.unitPrice,
@@ -115,9 +128,9 @@ export async function createInvoice({ invoiceDate, notes, ...params }) {
 // Removes an invoice created by mistake. Its orders become unbilled again.
 export async function deleteInvoice(id) {
   return prisma.$transaction(async (tx) => {
-    const invoice = await tx.invoice.findUnique({ where: { id }, include: { _count: { select: { payments: true } } } });
+    const invoice = await tx.invoice.findUnique({ where: { id }, include: { _count: { select: { allocations: true } } } });
     if (!invoice) throw new AppError(404, "Invoice not found");
-    if (invoice._count.payments > 0) {
+    if (invoice._count.allocations > 0) {
       throw new AppError(409, "This invoice has payments. Delete those payments first.");
     }
     await tx.order.updateMany({ where: { invoiceId: id }, data: { invoiceId: null } });

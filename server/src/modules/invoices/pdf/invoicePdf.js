@@ -1,5 +1,6 @@
 import PDFDocument from "pdfkit";
 import { Decimal } from "../../../lib/money.js";
+import { MEAL_LABEL } from "../../../utils/validators.js";
 import { amountInWords } from "../../../utils/words.js";
 
 // Built-in PDF fonts have no ₹ glyph, so amounts are printed as "Rs. 1,234.50"
@@ -74,12 +75,20 @@ export function renderInvoicePdf(stream, { invoice, settings, account }) {
   };
   header();
   doc.font("Helvetica").fontSize(9).fillColor(C.text);
+  let session = null;
   invoice.items.forEach((it, i) => {
-    if (y > doc.page.height - 200) {
+    const newSession = it.mealSession && it.mealSession !== session;
+    if (y > doc.page.height - (newSession ? 220 : 200)) {
       doc.addPage();
       y = M;
       header();
       doc.font("Helvetica").fontSize(9).fillColor(C.text);
+    }
+    if (newSession) {
+      session = it.mealSession;
+      doc.font("Helvetica-Bold").fontSize(8).fillColor(C.teal).text(MEAL_LABEL[session].toUpperCase(), M + 6, y + 8, { lineBreak: false });
+      doc.font("Helvetica").fontSize(9).fillColor(C.text);
+      y += 20;
     }
     const cells = [String(i + 1), it.description, String(it.quantity), money(it.unitPrice), money(it.lineTotal)];
     cols.forEach((col, ci) => doc.text(cells[ci], col.x + (col.align === "left" ? 6 : -6), y + 7, { width: col.w, align: col.align }));
@@ -142,5 +151,30 @@ export function renderInvoicePdf(stream, { invoice, settings, account }) {
   doc.font("Helvetica").fontSize(8).fillColor(C.muted).text(footer, M, doc.page.height - M - 24, { width: W, align: "center" });
   doc.text("This is a computer-generated invoice.", M, doc.page.height - M - 12, { width: W, align: "center" });
 
+  renderOrderList(doc, invoice, { W, right });
   doc.end();
+}
+
+// Last pages: every order on the invoice, so the company can check each day's quantities
+function renderOrderList(doc, invoice, { W, right }) {
+  const bottom = doc.page.height - M;
+  let y;
+  const newPage = (title) => {
+    doc.addPage();
+    doc.font("Helvetica-Bold").fontSize(12).fillColor(C.primary).text(title, M, M);
+    y = M + 24;
+  };
+  newPage(`Orders on ${invoice.invoiceNumber}`);
+  for (const o of invoice.orders) {
+    const lines = o.items.map((i) => `${i.itemName}: ${i.quantity} x ${money(i.unitPrice)}`).join("\n");
+    doc.font("Helvetica").fontSize(9);
+    const h = Math.max(doc.heightOfString(lines, { width: W * 0.45 }), 24);
+    if (y + h + 12 > bottom) newPage(`Orders on ${invoice.invoiceNumber} (continued)`);
+    doc.font("Helvetica-Bold").fillColor(C.text).text(date(o.orderDate), M, y + 6, { width: W * 0.35, lineBreak: false });
+    doc.font("Helvetica").fontSize(8).fillColor(C.muted).text(`${MEAL_LABEL[o.mealSession]}  |  ${o.orderNumber}`, M, y + 18, { width: W * 0.35, lineBreak: false });
+    doc.fontSize(9).fillColor(C.text).text(lines, M + W * 0.36, y + 6, { width: W * 0.45 });
+    doc.font("Helvetica-Bold").text(money(o.totalAmount), right - 90, y + 6, { width: 90, align: "right", lineBreak: false });
+    y += h + 12;
+    doc.moveTo(M, y).lineTo(right, y).lineWidth(0.5).strokeColor(C.line).stroke();
+  }
 }

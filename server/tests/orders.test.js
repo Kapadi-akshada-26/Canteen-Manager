@@ -57,7 +57,7 @@ test("menu: create, validate and filter food items", async () => {
 
 test("orders: totals, numbering and validation", async () => {
   let r = await api.call("POST", "/orders", {
-    companyId: co.id, orderDate: "2026-12-18",
+    companyId: co.id, orderDate: "2026-12-18", mealSession: "LUNCH",
     items: [{ foodItemId: thali.id, quantity: 50 }, { foodItemId: tea.id, quantity: 100 }],
   });
   assert.equal(r.status, 201);
@@ -66,10 +66,10 @@ test("orders: totals, numbering and validation", async () => {
   assert.match(ord.orderNumber, /^ORD-\d{4}-\d{5}$/);
   assert.equal(ord.status, "PENDING");
 
-  r = await api.call("POST", "/orders", { companyId: co.id, orderDate: "2026-12-18", items: [{ foodItemId: tea.id, quantity: 1 }, { foodItemId: tea.id, quantity: 2 }] });
+  r = await api.call("POST", "/orders", { companyId: co.id, orderDate: "2026-12-18", mealSession: "LUNCH", items: [{ foodItemId: tea.id, quantity: 1 }, { foodItemId: tea.id, quantity: 2 }] });
   assert.equal(r.status, 400, "same item twice");
 
-  r = await api.call("POST", "/orders", { companyId: co.id, orderDate: "18-12-2026", items: [] });
+  r = await api.call("POST", "/orders", { companyId: co.id, orderDate: "18-12-2026", mealSession: "LUNCH", items: [] });
   assert.equal(r.status, 400);
   assert.equal(r.body.details.length, 2);
 });
@@ -81,7 +81,7 @@ test("orders keep the price they were placed at", async () => {
   assert.equal(r.body.order.items.find((i) => i.foodItemId === tea.id).unitPrice, "12.5");
 
   r = await api.call("PUT", `/orders/${ord.id}`, {
-    companyId: co.id, orderDate: "2026-12-18", notes: "Extra tea",
+    companyId: co.id, orderDate: "2026-12-18", mealSession: "LUNCH", notes: "Extra tea",
     items: [{ foodItemId: thali.id, quantity: 50 }, { foodItemId: tea.id, quantity: 120 }],
   });
   assert.equal(r.status, 200);
@@ -91,10 +91,10 @@ test("orders keep the price they were placed at", async () => {
 
 test("inactive items can't be ordered but stay editable on existing orders", async () => {
   await api.call("PATCH", `/food-items/${thali.id}/status`, { isActive: false });
-  let r = await api.call("POST", "/orders", { companyId: co.id, orderDate: "2026-12-18", items: [{ foodItemId: thali.id, quantity: 1 }] });
+  let r = await api.call("POST", "/orders", { companyId: co.id, orderDate: "2026-12-18", mealSession: "LUNCH", items: [{ foodItemId: thali.id, quantity: 1 }] });
   assert.equal(r.status, 400);
   r = await api.call("PUT", `/orders/${ord.id}`, {
-    companyId: co.id, orderDate: "2026-12-18",
+    companyId: co.id, orderDate: "2026-12-18", mealSession: "LUNCH",
     items: [{ foodItemId: thali.id, quantity: 40 }, { foodItemId: tea.id, quantity: 120 }],
   });
   assert.equal(r.status, 200);
@@ -113,10 +113,10 @@ test("order status follows Pending → Confirmed → Delivered", async () => {
   r = await api.call("PATCH", `/orders/${ord.id}/status`, { status: "BOGUS" });
   assert.equal(r.status, 400);
 
-  const o2 = (await api.call("POST", "/orders", { companyId: co.id, orderDate: "2026-12-17", items: [{ foodItemId: tea.id, quantity: 10 }] })).body.order;
+  const o2 = (await api.call("POST", "/orders", { companyId: co.id, orderDate: "2026-12-17", mealSession: "LUNCH", items: [{ foodItemId: tea.id, quantity: 10 }] })).body.order;
   assert.equal(o2.totalAmount, "150", "new orders use the new price");
   await api.call("PATCH", `/orders/${o2.id}/status`, { status: "CANCELLED" });
-  r = await api.call("PUT", `/orders/${o2.id}`, { companyId: co.id, orderDate: "2026-12-17", items: [{ foodItemId: tea.id, quantity: 1 }] });
+  r = await api.call("PUT", `/orders/${o2.id}`, { companyId: co.id, orderDate: "2026-12-17", mealSession: "LUNCH", items: [{ foodItemId: tea.id, quantity: 1 }] });
   assert.equal(r.status, 409, "cancelled orders can't be edited");
 });
 
@@ -139,7 +139,7 @@ test("company stats, order filters and pagination", async () => {
 
 test("inactive companies can't receive new orders", async () => {
   await api.call("PATCH", `/companies/${co.id}/status`, { isActive: false });
-  let r = await api.call("POST", "/orders", { companyId: co.id, orderDate: "2026-12-18", items: [{ foodItemId: tea.id, quantity: 1 }] });
+  let r = await api.call("POST", "/orders", { companyId: co.id, orderDate: "2026-12-18", mealSession: "LUNCH", items: [{ foodItemId: tea.id, quantity: 1 }] });
   assert.equal(r.status, 400);
   r = await api.call("GET", "/companies?status=inactive");
   assert.ok(r.body.companies.some((c) => c.id === co.id));

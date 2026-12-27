@@ -48,7 +48,7 @@ In development the client forwards `/api` requests to the server, so no extra co
 | `npm run db:deploy` | Apply existing migrations (production) |
 | `npm run db:seed` | Create the admin from `ADMIN_*` in `.env` (skips if it exists) |
 | `npm run db:studio` | Browse the database in Prisma Studio |
-| `npm test` | Run the 32 API tests against a throw-away `TEST_DATABASE_URL` database (see DEPLOY.md) |
+| `npm test` | Run the 42 API tests against a throw-away `TEST_DATABASE_URL` database (see DEPLOY.md) |
 
 ## API
 
@@ -64,13 +64,21 @@ In development the client forwards `/api` requests to the server, so no extra co
 | GET / POST | `/api/food-items` | Bearer | List (`search`, `category`, `status`) / add |
 | PUT | `/api/food-items/:id` | Bearer | Edit (new price applies to new orders only) |
 | PATCH | `/api/food-items/:id/status` | Bearer | `{ isActive }` |
-| GET / POST | `/api/orders` | Bearer | List (`companyId`, `status`, `billed`, `from`, `to`, `search`, `page`) / create |
-| GET / PUT | `/api/orders/:id` | Bearer | Details / edit (not when billed or cancelled) |
-| PATCH | `/api/orders/:id/status` | Bearer | `{ status }`, blocked once billed |
+| GET / POST | `/api/orders` | Bearer | List (`companyId`, `status`, `deliveryStatus`, `mealSession`, `billed`, `date`, `week`, `month`, `from`, `to`, `search`, `page`) / create |
+| GET / PUT | `/api/orders/:id` | Bearer | Details with change history / edit (not when billed or cancelled; needs a `reason` once confirmed) |
+| PATCH | `/api/orders/:id/status` | Bearer | `{ status, reason }`, blocked once billed |
+| PATCH | `/api/orders/:id/delivery` | Bearer | `{ deliveryStatus: "UNDELIVERED" or "PENDING", reason }` |
+| GET / POST | `/api/schedules` | Bearer | List (`companyId`, `status`) / add a recurring schedule |
+| PUT | `/api/schedules/:id` | Bearer | Edit (orders already created don't change) |
+| PATCH | `/api/schedules/:id/status` | Bearer | `{ status }`: ACTIVE, PAUSED or CANCELLED |
+| POST | `/api/schedules/generate` | Bearer | `{ date, companyId? }` creates the scheduled orders of one date. Safe to repeat |
+| GET / POST | `/api/closures` | Bearer | List (`from`) / add a holiday or closed date |
+| DELETE | `/api/closures/:id` | Bearer | Remove a holiday or closed date |
+| GET | `/api/companies/:id/history` | Bearer | Orders by day with items, changes and invoice, plus invoices and payments (`date`, or `from` and `to`) |
 | GET | `/api/invoices/preview` | Bearer | What an invoice would contain (`companyId`, `periodStart`, `periodEnd`, `gstEnabled`, `gstRate`) |
 | GET / POST | `/api/invoices` | Bearer | List (`companyId`, `status`, `open`, `from`, `to`) / generate |
 | GET / DELETE | `/api/invoices/:id` | Bearer | Details / delete (only without payments; orders become unbilled) |
-| GET / POST | `/api/payments` | Bearer | List (`companyId`, `invoiceId`, `method`, `from`, `to`) / record |
+| GET / POST | `/api/payments` | Bearer | List (`companyId`, `invoiceId`, `method`, `from`, `to`) / record, for one invoice (`invoiceId`) or split over several (`allocations`) |
 | DELETE | `/api/payments/:id` | Bearer | Remove a payment entered by mistake |
 | GET | `/api/companies/:id/ledger` | Bearer | Opening balance, invoices and payments with running balance |
 | GET | `/api/companies/:id/payables` | Bearer | Open invoices and opening balance still due |
@@ -83,6 +91,8 @@ In development the client forwards `/api` requests to the server, so no extra co
 
 Order status changes: Pending → Confirmed / Delivered / Cancelled; Confirmed → Pending / Delivered / Cancelled; Delivered → Confirmed (undo); Cancelled → Pending (restore).
 
+Delivery status is separate: Pending, Delivered, Undelivered or Cancelled. Only delivered orders can be billed.
+
 ## Database design
 
 See `server/prisma/schema.prisma`. Key rules:
@@ -91,11 +101,15 @@ See `server/prisma/schema.prisma`. Key rules:
 - **No double billing:** an order has a single `invoiceId`. Once set, the order is billed and locked against edits and cancellation.
 - **Invoices** take only delivered orders in the period that are not billed yet. A late delivery can go on a second invoice for the same period without double billing.
 - **GST is optional per invoice** (checkbox and rate), split equally into CGST and SGST.
-- **Payments** are made against a specific invoice (partial payments allowed, never more than what is due, enforced in one SQL statement so two payments at once can't overpay). A payment without an invoice settles the opening balance.
+- **Payments** are divided over invoices by `PaymentAllocation` rows, usually just one (partial payments allowed, never more than what is due, enforced in one SQL statement so two payments at once can't overpay). An allocation without an invoice settles the opening balance.
 - **Company ledger:** balance = opening balance + invoice totals − payments.
 - **Billing cycle per company** (daily, weekly or monthly) pre-selects the invoice period.
+- **Order history:** every change to an order writes an `OrderChange` row with who, when, why, what changed and a full copy of the order, so the order as first confirmed is never lost.
+- **Recurring schedules** create normal pending orders. A unique key on schedule and date means a date is never created twice, and an existing order is never overwritten. The server creates today's orders at startup and checks every 5 minutes while it runs. It does not fill in past days by itself.
+- **Closed dates** stop schedules, but orders can still be added by hand.
+- **Traceable bills:** invoice lines are grouped by meal, item and price, and the invoice lists the orders behind them.
 - **Money** is `DECIMAL(12,2)`. Order and billing dates are `DATE`.
-- **Categories** are a fixed enum: Breakfast, Tea, Lunch, Evening Snacks, Others.
+- **Categories** are a fixed enum: Breakfast, Tea, Lunch, Evening Snacks, Others. An order's **meal session** is separate; orders from before it existed show "Other".
 
 
 ## Progress

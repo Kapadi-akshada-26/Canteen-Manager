@@ -1,6 +1,7 @@
 import { env } from "./config/env.js";
 import { app } from "./app.js";
 import { prisma } from "./lib/prisma.js";
+import { startScheduleRunner } from "./modules/schedules/schedules.service.js";
 
 async function start() {
   try {
@@ -16,7 +17,10 @@ async function start() {
     console.log(`MealFlow API running on http://localhost:${env.PORT}`);
   });
 
+  const stopScheduleRunner = startScheduleRunner();
+
   const shutdown = async () => {
+    stopScheduleRunner();
     server.close();
     await prisma.$disconnect();
     process.exit(0);

@@ -4,10 +4,11 @@ import { ArrowLeft, Lock, Pencil, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { api, errorMessage } from "@/lib/api";
 import { useFetch } from "@/hooks/useFetch";
-import { STATUS_TRANSITIONS, formatCurrency, formatDate, formatDateTime, statusInfo } from "@/lib/format";
+import { STATUS_TRANSITIONS, deliveryLabel, formatCurrency, formatDate, formatDateTime, formatTime, mealLabel, statusInfo } from "@/lib/format";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import OrderHistory from "@/components/orders/OrderHistory";
 import { ErrorState, LoadingState, OrderStatusBadge, PageHeader } from "@/components/common";
 
 const ACTION_LABEL = {
@@ -31,11 +32,36 @@ export default function OrderDetailPage() {
   const actions = locked ? [] : STATUS_TRANSITIONS[order.status];
 
   async function changeStatus(status) {
-    if (status === "CANCELLED" && !window.confirm(`Cancel ${order.orderNumber}? Cancelled orders are never billed.`)) return;
+    let reason;
+    if (status === "CANCELLED") {
+      reason = window.prompt(`Why is ${order.orderNumber} being cancelled? Cancelled orders are never billed.`);
+      if (reason === null) return;
+    }
     setBusy(status);
     try {
-      await api.patch(`/orders/${order.id}/status`, { status });
+      await api.patch(`/orders/${order.id}/status`, { status, reason });
       toast.success(`Order marked ${statusInfo(status).label.toLowerCase()}`);
+      reload();
+    } catch (err) {
+      toast.error(errorMessage(err));
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  const undelivered = order.deliveryStatus === "UNDELIVERED";
+  const canMarkUndelivered = !locked && (undelivered || ["PENDING", "CONFIRMED"].includes(order.status));
+
+  async function toggleUndelivered() {
+    let reason;
+    if (!undelivered) {
+      reason = window.prompt(`Why was ${order.orderNumber} not delivered? It will not be billed.`);
+      if (reason === null) return;
+    }
+    setBusy("UNDELIVERED");
+    try {
+      await api.patch(`/orders/${order.id}/delivery`, { deliveryStatus: undelivered ? "PENDING" : "UNDELIVERED", reason });
+      toast.success(undelivered ? "Order is open again" : "Order marked not delivered");
       reload();
     } catch (err) {
       toast.error(errorMessage(err));
@@ -60,7 +86,7 @@ export default function OrderDetailPage() {
             <Link to={`/companies/${order.company.id}`} className="text-primary hover:underline">
               {order.company.name}
             </Link>{" "}
-            · {formatDate(order.orderDate)}
+            · {formatDate(order.orderDate)} · {mealLabel(order.mealSession)}
           </>
         }
         actions={
@@ -83,6 +109,12 @@ export default function OrderDetailPage() {
                 {ACTION_LABEL[s].from?.[order.status] ?? ACTION_LABEL[s].default}
               </Button>
             ))}
+            {canMarkUndelivered && (
+              <Button variant="outline" disabled={busy !== null} onClick={toggleUndelivered}>
+                {busy === "UNDELIVERED" && <Loader2 className="animate-spin" />}
+                {undelivered ? "Undo not delivered" : "Not delivered"}
+              </Button>
+            )}
           </>
         }
       />
@@ -98,39 +130,42 @@ export default function OrderDetailPage() {
       )}
 
       <div className="grid gap-6 lg:grid-cols-3">
-        <Card className="gap-0 pb-0 lg:col-span-2">
-          <CardHeader className="pb-4">
-            <CardTitle>Items</CardTitle>
-          </CardHeader>
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Item</TableHead>
-                <TableHead className="text-right">Qty</TableHead>
-                <TableHead className="text-right">Unit price</TableHead>
-                <TableHead className="text-right">Total</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {order.items.map((i) => (
-                <TableRow key={i.id}>
-                  <TableCell className="font-medium">{i.itemName}</TableCell>
-                  <TableCell className="text-right tabular-nums">{i.quantity}</TableCell>
-                  <TableCell className="text-right tabular-nums">{formatCurrency(i.unitPrice)}</TableCell>
-                  <TableCell className="text-right tabular-nums">{formatCurrency(i.lineTotal)}</TableCell>
+        <div className="min-w-0 space-y-6 lg:col-span-2">
+          <Card className="gap-0 pb-0">
+            <CardHeader className="pb-4">
+              <CardTitle>Items</CardTitle>
+            </CardHeader>
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Item</TableHead>
+                  <TableHead className="text-right">Qty</TableHead>
+                  <TableHead className="text-right">Unit price</TableHead>
+                  <TableHead className="text-right">Total</TableHead>
                 </TableRow>
-              ))}
-            </TableBody>
-            <TableFooter>
-              <TableRow>
-                <TableCell colSpan={3} className="text-right">
-                  Order total
-                </TableCell>
-                <TableCell className="text-right text-base tabular-nums">{formatCurrency(order.totalAmount)}</TableCell>
-              </TableRow>
-            </TableFooter>
-          </Table>
-        </Card>
+              </TableHeader>
+              <TableBody>
+                {order.items.map((i) => (
+                  <TableRow key={i.id}>
+                    <TableCell className="font-medium">{i.itemName}</TableCell>
+                    <TableCell className="text-right tabular-nums">{i.quantity}</TableCell>
+                    <TableCell className="text-right tabular-nums">{formatCurrency(i.unitPrice)}</TableCell>
+                    <TableCell className="text-right tabular-nums">{formatCurrency(i.lineTotal)}</TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+              <TableFooter>
+                <TableRow>
+                  <TableCell colSpan={3} className="text-right">
+                    Order total
+                  </TableCell>
+                  <TableCell className="text-right text-base tabular-nums">{formatCurrency(order.totalAmount)}</TableCell>
+                </TableRow>
+              </TableFooter>
+            </Table>
+          </Card>
+          <OrderHistory changes={order.changes} />
+        </div>
 
         <Card>
           <CardHeader>
@@ -142,6 +177,13 @@ export default function OrderDetailPage() {
                 <dt className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Status</dt>
                 <dd className="mt-1">
                   <OrderStatusBadge status={order.status} />
+                </dd>
+              </div>
+              <div>
+                <dt className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Delivery</dt>
+                <dd className="mt-1">
+                  {deliveryLabel(order.deliveryStatus)}
+                  {order.requestedDeliveryTime && ` · asked for by ${formatTime(order.requestedDeliveryTime)}`}
                 </dd>
               </div>
               {order.deliveredAt && (
@@ -167,6 +209,10 @@ export default function OrderDetailPage() {
               <div>
                 <dt className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Notes</dt>
                 <dd className="mt-1 whitespace-pre-line">{order.notes || "—"}</dd>
+              </div>
+              <div>
+                <dt className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Order received</dt>
+                <dd className="mt-1">{formatDateTime(order.placedAt)}</dd>
               </div>
               <div>
                 <dt className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Created</dt>

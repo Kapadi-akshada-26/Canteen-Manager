@@ -2,6 +2,7 @@ import { Prisma } from "@prisma/client";
 import { prisma } from "../../lib/prisma.js";
 import { nextSequence } from "../../lib/sequence.js";
 import { AppError } from "../../utils/AppError.js";
+import { diffSnapshots, orderSnapshot, recordChange } from "./orderHistory.js";
 
 const { Decimal } = Prisma;
 
@@ -12,11 +13,16 @@ const TRANSITIONS = {
   DELIVERED: ["CONFIRMED"], // undo a delivery marked by mistake
   CANCELLED: ["PENDING"], // restore a cancelled order
 };
+// The delivery status that goes with each order status
+const DELIVERY_FOR = { PENDING: "PENDING", CONFIRMED: "PENDING", DELIVERED: "DELIVERED", CANCELLED: "CANCELLED" };
+
+const STATUS_ACTION = { CONFIRMED: "CONFIRMED", DELIVERED: "DELIVERED", CANCELLED: "CANCELLED", PENDING: "REOPENED" };
 
 export const orderInclude = {
   company: { select: { id: true, name: true, isActive: true } },
   items: { orderBy: { id: "asc" } },
   invoice: { select: { id: true, invoiceNumber: true } },
+  changes: { orderBy: { id: "asc" } },
 };
 
 /**
@@ -46,42 +52,57 @@ async function buildLines(tx, items, existingPrices = new Map()) {
   return { lines, total };
 }
 
-export async function createOrder({ companyId, orderDate, notes, items }) {
-  return prisma.$transaction(async (tx) => {
-    const company = await tx.company.findUnique({ where: { id: companyId } });
-    if (!company) throw new AppError(400, "Company does not exist");
-    if (!company.isActive) throw new AppError(400, `${company.name} is inactive. Activate it before adding orders.`);
+export async function createOrder(data, changedBy) {
+  return prisma.$transaction((tx) => createOrderIn(tx, data, changedBy));
+}
 
-    const { lines, total } = await buildLines(tx, items);
-    const year = orderDate.getUTCFullYear();
-    const seq = await nextSequence(tx, `ORD-${year}`);
+/**
+ * Creates an order inside an existing transaction. Used by the order form and by recurring
+ * schedules, which also pass scheduleId and scheduleDate.
+ */
+export async function createOrderIn(tx, { companyId, items, orderDate, ...rest }, changedBy) {
+  const company = await tx.company.findUnique({ where: { id: companyId } });
+  if (!company) throw new AppError(400, "Company does not exist");
+  if (!company.isActive) throw new AppError(400, `${company.name} is inactive. Activate it before adding orders.`);
 
-    return tx.order.create({
-      data: {
-        orderNumber: `ORD-${year}-${String(seq).padStart(5, "0")}`,
-        companyId,
-        orderDate,
-        notes,
-        totalAmount: total,
-        items: { create: lines },
-      },
-      include: orderInclude,
-    });
+  const { lines, total } = await buildLines(tx, items);
+  const year = orderDate.getUTCFullYear();
+  const seq = await nextSequence(tx, `ORD-${year}`);
+
+  const order = await tx.order.create({
+    data: {
+      ...rest,
+      orderNumber: `ORD-${year}-${String(seq).padStart(5, "0")}`,
+      companyId,
+      orderDate,
+      totalAmount: total,
+      items: { create: lines },
+    },
+    include: orderInclude,
   });
+  await recordChange(tx, order, { action: "CREATED", changedBy });
+  return tx.order.findUnique({ where: { id: order.id }, include: orderInclude });
 }
 
 // Throws if the order is billed or cancelled. Returns the current order.
 async function loadEditable(tx, id) {
-  const order = await tx.order.findUnique({ where: { id }, include: { items: true } });
+  const order = await tx.order.findUnique({ where: { id }, include: orderInclude });
   if (!order) throw new AppError(404, "Order not found");
   if (order.invoiceId) throw new AppError(409, "This order is already billed and locked");
   if (order.status === "CANCELLED") throw new AppError(409, "Restore the cancelled order before editing it");
   return order;
 }
 
-export async function updateOrder(id, { companyId, orderDate, notes, items }) {
+// Pending orders can be changed freely. Once confirmed (or delivered), a change needs a reason.
+// Every change is kept in the order's history either way.
+export async function updateOrder(id, { companyId, orderDate, mealSession, requestedDeliveryTime, notes, items, reason }, changedBy) {
   return prisma.$transaction(async (tx) => {
     const order = await loadEditable(tx, id);
+    if (order.status !== "PENDING" && !reason) {
+      throw new AppError(400, "This order is already confirmed. Enter a reason for the change.", [
+        { field: "reason", message: "Enter a reason for the change" },
+      ]);
+    }
 
     if (companyId !== order.companyId) {
       const company = await tx.company.findUnique({ where: { id: companyId } });
@@ -95,18 +116,23 @@ export async function updateOrder(id, { companyId, orderDate, notes, items }) {
     // Guard against the order being billed between the check above and this write
     const { count } = await tx.order.updateMany({
       where: { id, invoiceId: null, updatedAt: order.updatedAt },
-      data: { companyId, orderDate, notes, totalAmount: total },
+      data: { companyId, orderDate, mealSession, requestedDeliveryTime, notes, totalAmount: total },
     });
     if (count === 0) throw new AppError(409, "This order changed while you were editing. Reload and try again.");
 
     await tx.orderItem.deleteMany({ where: { orderId: id } });
     await tx.orderItem.createMany({ data: lines.map((l) => ({ ...l, orderId: id })) });
 
+    const updated = await tx.order.findUnique({ where: { id }, include: orderInclude });
+    const changes = diffSnapshots(orderSnapshot(order), orderSnapshot(updated));
+    if (changes.length === 0) return updated;
+    await recordChange(tx, updated, { action: "EDITED", changes, reason, changedBy });
+
     return tx.order.findUnique({ where: { id }, include: orderInclude });
   });
 }
 
-export async function changeStatus(id, status) {
+export async function changeStatus(id, status, { reason = null, changedBy }) {
   return prisma.$transaction(async (tx) => {
     const order = await tx.order.findUnique({ where: { id } });
     if (!order) throw new AppError(404, "Order not found");
@@ -118,10 +144,44 @@ export async function changeStatus(id, status) {
 
     const { count } = await tx.order.updateMany({
       where: { id, invoiceId: null, status: order.status },
-      data: { status, deliveredAt: status === "DELIVERED" ? new Date() : null },
+      data: { status, deliveryStatus: DELIVERY_FOR[status], deliveredAt: status === "DELIVERED" ? new Date() : null },
     });
     if (count === 0) throw new AppError(409, "This order changed meanwhile. Reload and try again.");
 
+    const updated = await tx.order.findUnique({ where: { id }, include: orderInclude });
+    await recordChange(tx, updated, {
+      action: STATUS_ACTION[status],
+      changes: [{ field: "status", from: order.status, to: status }],
+      reason,
+      changedBy,
+    });
+    return tx.order.findUnique({ where: { id }, include: orderInclude });
+  });
+}
+
+/**
+ * Marks an open order as not delivered (it reached nobody, so it is never billed), or undoes that.
+ * "Delivered" itself is set with changeStatus.
+ */
+export async function setUndelivered(id, undelivered, { reason = null, changedBy }) {
+  const [from, to] = undelivered ? ["PENDING", "UNDELIVERED"] : ["UNDELIVERED", "PENDING"];
+  return prisma.$transaction(async (tx) => {
+    const { count } = await tx.order.updateMany({
+      where: { id, invoiceId: null, status: { in: ["PENDING", "CONFIRMED"] }, deliveryStatus: from },
+      data: { deliveryStatus: to },
+    });
+    if (count === 0) {
+      const exists = await tx.order.findUnique({ where: { id }, select: { id: true } });
+      if (!exists) throw new AppError(404, "Order not found");
+      throw new AppError(409, undelivered ? "Only an open order can be marked not delivered" : "This order is not marked as not delivered");
+    }
+    const updated = await tx.order.findUnique({ where: { id }, include: orderInclude });
+    await recordChange(tx, updated, {
+      action: undelivered ? "UNDELIVERED" : "REOPENED",
+      changes: [{ field: "deliveryStatus", from, to }],
+      reason,
+      changedBy,
+    });
     return tx.order.findUnique({ where: { id }, include: orderInclude });
   });
 }

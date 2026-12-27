@@ -1,11 +1,11 @@
 import { prisma } from "../../lib/prisma.js";
-import { recordPayment, deletePayment } from "./payments.service.js";
+import { deletePayment, paymentInclude, presentPayment, recordPayment } from "./payments.service.js";
 
 export async function listPayments(req, res) {
   const { companyId, invoiceId, method, from, to, page, pageSize } = req.valid.query;
   const where = {
     ...(companyId && { companyId }),
-    ...(invoiceId && { invoiceId }),
+    ...(invoiceId && { allocations: { some: { invoiceId } } }),
     ...(method && { method }),
     ...((from || to) && { paymentDate: { ...(from && { gte: from }), ...(to && { lte: to }) } }),
   };
@@ -18,13 +18,13 @@ export async function listPayments(req, res) {
       take: pageSize,
       include: {
         company: { select: { id: true, name: true } },
-        invoice: { select: { id: true, invoiceNumber: true } },
+        ...paymentInclude,
       },
     }),
     prisma.payment.aggregate({ where, _sum: { amount: true } }),
   ]);
   res.json({
-    payments,
+    payments: payments.map(presentPayment),
     pagination: { page, pageSize, total, pages: Math.max(1, Math.ceil(total / pageSize)) },
     totalAmount: s._sum.amount ?? "0",
   });

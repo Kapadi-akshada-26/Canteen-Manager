@@ -2,7 +2,7 @@ import { Link, useSearchParams } from "react-router-dom";
 import { Plus, Search, ChevronLeft, ChevronRight, Lock, X } from "lucide-react";
 import { useState } from "react";
 import { useDebounced, useFetch } from "@/hooks/useFetch";
-import { ORDER_STATUSES, formatCurrency, formatDate } from "@/lib/format";
+import { DELIVERY_STATUSES, MEAL_SESSIONS, ORDER_STATUSES, formatCurrency, formatDate, mealLabel, periodFor, previousPeriod, todayISO } from "@/lib/format";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
@@ -11,7 +11,16 @@ import DateRangeFilter from "@/components/DateRangeFilter";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { EmptyState, ErrorState, LoadingState, OrderStatusBadge, PageHeader } from "@/components/common";
 
-const FILTER_KEYS = ["companyId", "status", "billed", "from", "to"];
+const FILTER_KEYS = ["companyId", "status", "deliveryStatus", "mealSession", "billed", "from", "to"];
+
+// Shortcuts that fill in the From and To dates. Weeks run Monday to Sunday.
+const PERIODS = [
+  { value: "today", label: "Today", range: () => periodFor("DAILY", todayISO()) },
+  { value: "week", label: "This week", range: () => periodFor("WEEKLY", todayISO()) },
+  { value: "last-week", label: "Last week", range: () => previousPeriod("WEEKLY") },
+  { value: "month", label: "This month", range: () => periodFor("MONTHLY", todayISO()) },
+  { value: "last-month", label: "Last month", range: () => previousPeriod("MONTHLY") },
+];
 
 export default function OrdersPage() {
   // Filters live in the URL so they survive reloads and can be linked to (e.g. from a company page)
@@ -26,19 +35,31 @@ export default function OrdersPage() {
   const { data, loading, error, reload } = useFetch("/orders", query);
   const companies = useFetch("/companies").data?.companies ?? [];
 
-  // Uses the latest URL params, so two quick changes (e.g. From then To) both stick
-  function setFilter(key, value) {
+  // Change several filters in one call: of two calls in the same click, only the last would stick
+  function setFilters(changes) {
     setParams(
       (prev) => {
         const next = new URLSearchParams(prev);
-        if (value) next.set(key, value);
-        else next.delete(key);
+        for (const [key, value] of Object.entries(changes)) {
+          if (value) next.set(key, value);
+          else next.delete(key);
+        }
         next.delete("page");
         return next;
       },
       { replace: true },
     );
   }
+  const setFilter = (key, value) => setFilters({ [key]: value });
+  function setPeriod(value) {
+    const range = PERIODS.find((p) => p.value === value)?.range();
+    setFilters({ from: range?.start, to: range?.end });
+  }
+  const period =
+    PERIODS.find((p) => {
+      const { start, end } = p.range();
+      return start === params.get("from") && end === params.get("to");
+    })?.value ?? "";
   const goPage = (p) => {
     const next = new URLSearchParams(params);
     next.set("page", String(p));
@@ -96,6 +117,22 @@ export default function OrdersPage() {
             onFrom={(v) => setFilter("from", v)}
             onTo={(v) => setFilter("to", v)}
           />
+          <NativeSelect value={params.get("mealSession") ?? ""} onChange={(e) => setFilter("mealSession", e.target.value)} aria-label="Meal">
+            <option value="">All meals</option>
+            {MEAL_SESSIONS.map((m) => (
+              <option key={m.value} value={m.value}>
+                {m.label}
+              </option>
+            ))}
+          </NativeSelect>
+          <NativeSelect value={params.get("deliveryStatus") ?? ""} onChange={(e) => setFilter("deliveryStatus", e.target.value)} aria-label="Delivery">
+            <option value="">Any delivery status</option>
+            {DELIVERY_STATUSES.map((s) => (
+              <option key={s.value} value={s.value}>
+                {s.label}
+              </option>
+            ))}
+          </NativeSelect>
         </div>
 
         {(hasFilters || pg) && (
@@ -105,6 +142,14 @@ export default function OrdersPage() {
               {data && ` · Total ${formatCurrency(data.totalAmount)}`}
             </span>
             <div className="flex items-center gap-2">
+              <NativeSelect className="w-36" value={period} onChange={(e) => setPeriod(e.target.value)} aria-label="Period">
+                <option value="">Any dates</option>
+                {PERIODS.map((p) => (
+                  <option key={p.value} value={p.value}>
+                    {p.label}
+                  </option>
+                ))}
+              </NativeSelect>
               <NativeSelect
                 className="w-36"
                 value={params.get("billed") ?? ""}
@@ -154,12 +199,16 @@ export default function OrdersPage() {
                       {o.orderNumber}
                     </Link>
                   </TableCell>
-                  <TableCell>{formatDate(o.orderDate)}</TableCell>
+                  <TableCell>
+                    {formatDate(o.orderDate)}
+                    <p className="text-xs text-muted-foreground">{mealLabel(o.mealSession)}</p>
+                  </TableCell>
                   <TableCell>{o.company.name}</TableCell>
                   <TableCell className="text-right tabular-nums">{o._count.items}</TableCell>
                   <TableCell className="text-right tabular-nums">{formatCurrency(o.totalAmount)}</TableCell>
                   <TableCell>
                     <OrderStatusBadge status={o.status} />
+                    {o.deliveryStatus === "UNDELIVERED" && <p className="mt-1 text-xs text-destructive">Not delivered</p>}
                   </TableCell>
                   <TableCell className="text-sm text-muted-foreground">
                     {o.invoice ? (

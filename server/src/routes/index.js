@@ -3,11 +3,14 @@ import { prisma } from "../lib/prisma.js";
 import { requireAuth } from "../middleware/auth.js";
 import authRoutes from "../modules/auth/auth.routes.js";
 import companyRoutes from "../modules/companies/companies.routes.js";
+import companyHistoryRoutes from "../modules/companies/history.routes.js";
 import foodItemRoutes from "../modules/food-items/food-items.routes.js";
 import orderRoutes from "../modules/orders/orders.routes.js";
 import invoiceRoutes from "../modules/invoices/invoices.routes.js";
 import paymentRoutes from "../modules/payments/payments.routes.js";
 import ledgerRoutes from "../modules/ledger/ledger.routes.js";
+import scheduleRoutes from "../modules/schedules/schedules.routes.js";
+import closureRoutes from "../modules/closures/closures.routes.js";
 import settingsRoutes from "../modules/settings/settings.js";
 import dashboardRoutes from "../modules/dashboard/dashboard.routes.js";
 import reportRoutes from "../modules/reports/reports.routes.js";
@@ -23,11 +26,13 @@ router.get("/health", async (_req, res) => {
 router.use("/auth", authRoutes);
 
 // Everything below requires a logged-in admin
-router.use("/companies", requireAuth, companyRoutes, ledgerRoutes);
+router.use("/companies", requireAuth, companyRoutes, companyHistoryRoutes, ledgerRoutes);
 router.use("/food-items", requireAuth, foodItemRoutes);
 router.use("/orders", requireAuth, orderRoutes);
 router.use("/invoices", requireAuth, invoiceRoutes);
 router.use("/payments", requireAuth, paymentRoutes);
+router.use("/schedules", requireAuth, scheduleRoutes);
+router.use("/closures", requireAuth, closureRoutes);
 router.use("/settings", requireAuth, settingsRoutes);
 router.use("/dashboard", requireAuth, dashboardRoutes);
 router.use("/reports", requireAuth, reportRoutes);

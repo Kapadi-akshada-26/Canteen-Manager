@@ -1,5 +1,6 @@
 import PDFDocument from "pdfkit";
 import { Decimal } from "../../../lib/money.js";
+import { MEAL_LABEL } from "../../../utils/validators.js";
 import { amountInWords } from "../../../utils/words.js";
 
 // Small bill for an 80 mm receipt (thermal) printer. Black only, because these printers have no colour.
@@ -66,7 +67,12 @@ function draw(doc, { invoice, settings, account }) {
   // Items: name on one line, quantity x rate and amount below it
   row("Item", "Amount (Rs.)", { bold: true });
   rule();
+  let session = null;
   for (const it of invoice.items) {
+    if (it.mealSession && it.mealSession !== session) {
+      session = it.mealSession;
+      para(MEAL_LABEL[session].toUpperCase(), { size: 7, gap: 3 });
+    }
     para(it.description, { bold: true, size: 8.5, gap: 1 });
     row(`${it.quantity} x ${num(it.unitPrice)}`, num(it.lineTotal), { size: 8.5, gap: 5 });
   }

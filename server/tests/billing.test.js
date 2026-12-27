@@ -6,7 +6,7 @@ let api, co, thali, tea, o1, o4, inv, inv2, p1;
 const sfx = uid();
 
 async function order(date, items, status) {
-  const o = (await api.call("POST", "/orders", { companyId: co.id, orderDate: date, items })).body.order;
+  const o = (await api.call("POST", "/orders", { companyId: co.id, orderDate: date, mealSession: "LUNCH", items })).body.order;
   if (status) await api.call("PATCH", `/orders/${o.id}/status`, { status });
   return o;
 }
@@ -54,7 +54,7 @@ test("invoice links its orders, locks them and can't bill them twice", async () 
   assert.equal(r.body.order.invoice?.id, inv.id);
   r = await api.call("PATCH", `/orders/${o1.id}/status`, { status: "CONFIRMED" });
   assert.equal(r.status, 409, "billed orders are locked");
-  r = await api.call("PUT", `/orders/${o1.id}`, { companyId: co.id, orderDate: "2026-11-03", items: [{ foodItemId: tea.id, quantity: 1 }] });
+  r = await api.call("PUT", `/orders/${o1.id}`, { companyId: co.id, orderDate: "2026-11-03", mealSession: "LUNCH", items: [{ foodItemId: tea.id, quantity: 1 }] });
   assert.equal(r.status, 409, "billed orders can't be edited");
 
   r = await api.call("GET", `/invoices/${inv.id}`);

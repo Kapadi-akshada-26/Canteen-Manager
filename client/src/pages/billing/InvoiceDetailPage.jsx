@@ -4,7 +4,7 @@ import { ArrowLeft, Download, Loader2, Printer, Trash2, Wallet } from "lucide-re
 import { toast } from "sonner";
 import { api, downloadFile, errorMessage, printPdf } from "@/lib/api";
 import { useFetch } from "@/hooks/useFetch";
-import { formatCurrency, formatDate, methodLabel } from "@/lib/format";
+import { formatCurrency, formatDate, mealLabel, methodLabel } from "@/lib/format";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -128,7 +128,10 @@ export default function InvoiceDetailPage() {
               <TableBody>
                 {inv.items.map((i) => (
                   <TableRow key={i.id}>
-                    <TableCell className="font-medium">{i.description}</TableCell>
+                    <TableCell className="font-medium">
+                      {i.description}
+                      {i.mealSession && <p className="text-xs font-normal text-muted-foreground">{mealLabel(i.mealSession)}</p>}
+                    </TableCell>
                     <TableCell className="text-right tabular-nums">{i.quantity}</TableCell>
                     <TableCell className="text-right tabular-nums">{formatCurrency(i.unitPrice)}</TableCell>
                     <TableCell className="text-right tabular-nums">{formatCurrency(i.lineTotal)}</TableCell>
@@ -220,7 +223,12 @@ export default function InvoiceDetailPage() {
                       <Link to={`/orders/${o.id}`} className="font-medium text-primary hover:underline">
                         {o.orderNumber}
                       </Link>
-                      <p className="text-xs text-muted-foreground">{formatDate(o.orderDate)}</p>
+                      <p className="text-xs text-muted-foreground">
+                        {formatDate(o.orderDate)} · {mealLabel(o.mealSession)}
+                      </p>
+                      <p className="text-xs whitespace-normal text-muted-foreground">
+                        {o.items.map((i) => `${i.quantity} × ${i.itemName}`).join(", ")}
+                      </p>
                     </TableCell>
                     <TableCell className="text-right tabular-nums">{formatCurrency(o.totalAmount)}</TableCell>
                   </TableRow>

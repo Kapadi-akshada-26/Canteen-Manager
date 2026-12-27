@@ -19,11 +19,51 @@ enum MealCategory {
   OTHERS
 }
 
+// When in the day the food is eaten. Separate from MealCategory, because tea can go with any meal.
+enum MealSession {
+  BREAKFAST
+  MID_MORNING
+  LUNCH
+  EVENING_SNACKS
+  DINNER
+  OTHER
+}
+
 enum OrderStatus {
   PENDING
   CONFIRMED
   DELIVERED
   CANCELLED
+}
+
+// Always changed together with OrderStatus (see orders.service.js):
+// UNDELIVERED = the food did not reach the company, so the order is never billed.
+enum DeliveryStatus {
+  PENDING
+  DELIVERED
+  UNDELIVERED
+  CANCELLED
+}
+
+enum OrderChangeAction {
+  CREATED
+  EDITED
+  CONFIRMED
+  DELIVERED
+  UNDELIVERED
+  CANCELLED
+  REOPENED
+}
+
+enum ScheduleStatus {
+  ACTIVE
+  PAUSED
+  CANCELLED
+}
+
+enum ClosureType {
+  NATIONAL_HOLIDAY
+  CLOSURE
 }
 
 enum BillingCycle {
@@ -73,9 +113,10 @@ model Company {
   createdAt      DateTime     @default(now())
   updatedAt      DateTime     @updatedAt
 
-  orders   Order[]
-  invoices Invoice[]
-  payments Payment[]
+  orders    Order[]
+  invoices  Invoice[]
+  payments  Payment[]
+  schedules RecurringOrderSchedule[]
 
   @@index([isActive])
 }
@@ -89,32 +130,49 @@ model FoodItem {
   createdAt DateTime     @default(now())
   updatedAt DateTime     @updatedAt
 
-  orderItems   OrderItem[]
-  invoiceItems InvoiceItem[]
+  orderItems    OrderItem[]
+  invoiceItems  InvoiceItem[]
+  scheduleItems RecurringOrderScheduleItem[]
 
   @@unique([name, category])
   @@index([category, isActive])
 }
 
 model Order {
-  id          Int         @id @default(autoincrement())
-  orderNumber String      @unique @db.VarChar(30)
-  companyId   Int
-  orderDate   DateTime    @db.Date
-  status      OrderStatus @default(PENDING)
-  totalAmount Decimal     @default(0) @db.Decimal(12, 2)
-  notes       String?     @db.Text
-  deliveredAt DateTime?
+  id                    Int            @id @default(autoincrement())
+  orderNumber           String         @unique @db.VarChar(30)
+  companyId             Int
+  // The day the food is for
+  orderDate             DateTime       @db.Date
+  mealSession           MealSession    @default(OTHER)
+  // When the company actually gave the order. createdAt is when it was typed in.
+  placedAt              DateTime       @default(now())
+  // "HH:MM" in India time, if the company asked for one
+  requestedDeliveryTime String?        @db.VarChar(5)
+  status                OrderStatus    @default(PENDING)
+  deliveryStatus        DeliveryStatus @default(PENDING)
+  totalAmount           Decimal        @default(0) @db.Decimal(12, 2)
+  notes                 String?        @db.Text
+  deliveredAt           DateTime?
   // Set when the order is billed. One order can sit on at most one invoice,
   // so it can never be billed twice. A non-null invoiceId also locks the order.
-  invoiceId   Int?
-  createdAt   DateTime    @default(now())
-  updatedAt   DateTime    @updatedAt
+  invoiceId             Int?
+  // Set when a recurring schedule created this order. The unique pair below means a schedule
+  // can create only one order per date, even if orderDate is edited later.
+  scheduleId            Int?
+  scheduleDate          DateTime?      @db.Date
+  createdAt             DateTime       @default(now())
+  updatedAt             DateTime       @updatedAt
 
-  company Company     @relation(fields: [companyId], references: [id], onDelete: Restrict)
-  invoice Invoice?    @relation(fields: [invoiceId], references: [id], onDelete: Restrict)
-  items   OrderItem[]
+  company  Company                 @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  invoice  Invoice?                @relation(fields: [invoiceId], references: [id], onDelete: Restrict)
+  schedule RecurringOrderSchedule? @relation(fields: [scheduleId], references: [id], onDelete: Restrict)
+  items    OrderItem[]
+  changes  OrderChange[]
 
+  @@unique([scheduleId, scheduleDate])
+  @@index([orderDate, mealSession])
+  @@index([deliveryStatus, orderDate])
   @@index([companyId, orderDate])
   @@index([status, orderDate])
   @@index([companyId, status, invoiceId])
@@ -136,6 +194,72 @@ model OrderItem {
 
   @@unique([orderId, foodItemId])
   @@index([foodItemId])
+}
+
+// Audit trail: one row for everything that happens to an order. Rows are never edited.
+model OrderChange {
+  id        Int               @id @default(autoincrement())
+  orderId   Int
+  action    OrderChangeAction
+  // What changed, e.g. [{ "field": "quantity", "item": "Poha", "from": 40, "to": 55 }]
+  changes   Json
+  // The full order just after this change, so the originally confirmed order is always kept
+  snapshot  Json
+  reason    String?           @db.VarChar(500)
+  // Name of the admin, or "Recurring schedule"
+  changedBy String            @db.VarChar(100)
+  createdAt DateTime          @default(now())
+
+  order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@index([orderId, id])
+}
+
+// A company's usual requirement. It is only a plan: billing uses the actual dated orders.
+model RecurringOrderSchedule {
+  id                    Int            @id @default(autoincrement())
+  companyId             Int
+  mealSession           MealSession
+  // Bit mask of weekdays: Monday = 1, Tuesday = 2, ... Sunday = 64
+  weekdays              Int
+  startDate             DateTime       @db.Date
+  endDate               DateTime?      @db.Date
+  requestedDeliveryTime String?        @db.VarChar(5)
+  notes                 String?        @db.Text
+  // true = the day's order is created automatically; false = only when the owner asks
+  autoGenerate          Boolean        @default(true)
+  status                ScheduleStatus @default(ACTIVE)
+  createdAt             DateTime       @default(now())
+  updatedAt             DateTime       @updatedAt
+
+  company Company                      @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  items   RecurringOrderScheduleItem[]
+  orders  Order[]
+
+  @@index([companyId, status])
+  @@index([status, startDate])
+}
+
+model RecurringOrderScheduleItem {
+  id         Int @id @default(autoincrement())
+  scheduleId Int
+  foodItemId Int
+  quantity   Int
+
+  schedule RecurringOrderSchedule @relation(fields: [scheduleId], references: [id], onDelete: Cascade)
+  foodItem FoodItem               @relation(fields: [foodItemId], references: [id], onDelete: Restrict)
+
+  @@unique([scheduleId, foodItemId])
+  @@index([foodItemId])
+}
+
+// National holidays and other days the canteen is closed. Schedules create no orders on these dates.
+model ClosureDate {
+  id        Int         @id @default(autoincrement())
+  date      DateTime    @unique @db.Date
+  name      String      @db.VarChar(100)
+  type      ClosureType @default(CLOSURE)
+  createdAt DateTime    @default(now())
 }
 
 model Invoice {
@@ -160,10 +284,10 @@ model Invoice {
   createdAt     DateTime      @default(now())
   updatedAt     DateTime      @updatedAt
 
-  company  Company       @relation(fields: [companyId], references: [id], onDelete: Restrict)
-  items    InvoiceItem[]
-  orders   Order[]
-  payments Payment[]
+  company     Company             @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  items       InvoiceItem[]
+  orders      Order[]
+  allocations PaymentAllocation[]
 
   // Several invoices may cover overlapping dates (e.g. a late delivery billed separately);
   // double billing is prevented by Order.invoiceId, not by the period.
@@ -173,13 +297,15 @@ model Invoice {
 }
 
 model InvoiceItem {
-  id          Int     @id @default(autoincrement())
+  id          Int          @id @default(autoincrement())
   invoiceId   Int
   foodItemId  Int?
-  description String  @db.VarChar(150)
-  unitPrice   Decimal @db.Decimal(10, 2)
+  // null on invoices made before meal sessions existed
+  mealSession MealSession?
+  description String       @db.VarChar(150)
+  unitPrice   Decimal      @db.Decimal(10, 2)
   quantity    Int
-  lineTotal   Decimal @db.Decimal(12, 2)
+  lineTotal   Decimal      @db.Decimal(12, 2)
 
   invoice  Invoice   @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
   foodItem FoodItem? @relation(fields: [foodItemId], references: [id], onDelete: SetNull)
@@ -188,13 +314,11 @@ model InvoiceItem {
   @@index([foodItemId])
 }
 
-// A payment is made against one invoice (companies pay their monthly bill, possibly in parts).
-// A payment with no invoice settles the company's opening balance.
+// Money received from a company. Its allocations say what it paid for and always add up to amount.
 // Company balance = openingBalance + sum(invoice totals) - sum(payments).
 model Payment {
   id          Int           @id @default(autoincrement())
   companyId   Int
-  invoiceId   Int?
   amount      Decimal       @db.Decimal(12, 2)
   paymentDate DateTime      @db.Date
   method      PaymentMethod
@@ -203,12 +327,25 @@ model Payment {
   createdAt   DateTime      @default(now())
   updatedAt   DateTime      @updatedAt
 
-  company Company  @relation(fields: [companyId], references: [id], onDelete: Restrict)
-  invoice Invoice? @relation(fields: [invoiceId], references: [id], onDelete: Restrict)
+  company     Company             @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  allocations PaymentAllocation[]
 
   @@index([companyId, paymentDate])
-  @@index([invoiceId])
   @@index([paymentDate])
+}
+
+// How much of a payment went to which invoice. invoiceId null = the company's opening balance.
+model PaymentAllocation {
+  id        Int     @id @default(autoincrement())
+  paymentId Int
+  invoiceId Int?
+  amount    Decimal @db.Decimal(12, 2)
+
+  payment Payment  @relation(fields: [paymentId], references: [id], onDelete: Cascade)
+  invoice Invoice? @relation(fields: [invoiceId], references: [id], onDelete: Restrict)
+
+  @@unique([paymentId, invoiceId])
+  @@index([invoiceId])
 }
 
 // The canteen's own details, printed on invoices. Always a single row with id 1.

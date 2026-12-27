@@ -1,12 +1,17 @@
 import { prisma } from "../../lib/prisma.js";
 import { AppError } from "../../utils/AppError.js";
-import { createOrder, updateOrder, changeStatus, orderInclude } from "./orders.service.js";
+import { dateWindow } from "../../utils/dates.js";
+import { adminName } from "./orderHistory.js";
+import { createOrder, updateOrder, changeStatus, orderInclude, setUndelivered } from "./orders.service.js";
 
 export async function listOrders(req, res) {
-  const { companyId, status, billed, from, to, search, page, pageSize } = req.valid.query;
+  const { companyId, status, deliveryStatus, mealSession, billed, search, page, pageSize } = req.valid.query;
+  const { from, to } = dateWindow(req.valid.query);
   const where = {
     ...(companyId && { companyId }),
     ...(status && { status }),
+    ...(deliveryStatus && { deliveryStatus }),
+    ...(mealSession && { mealSession }),
     ...(billed === "yes" && { invoiceId: { not: null } }),
     ...(billed === "no" && { invoiceId: null }),
     ...((from || to) && { orderDate: { ...(from && { gte: from }), ...(to && { lte: to }) } }),
@@ -43,16 +48,27 @@ export async function getOrder(req, res) {
 }
 
 export async function postOrder(req, res) {
-  const order = await createOrder(req.valid.body);
+  const order = await createOrder(req.valid.body, await adminName(req));
   res.status(201).json({ order });
 }
 
 export async function putOrder(req, res) {
-  const order = await updateOrder(req.valid.params.id, req.valid.body);
+  const order = await updateOrder(req.valid.params.id, req.valid.body, await adminName(req));
   res.json({ order });
 }
 
 export async function patchOrderStatus(req, res) {
-  const order = await changeStatus(req.valid.params.id, req.valid.body.status);
+  const order = await changeStatus(req.valid.params.id, req.valid.body.status, {
+    reason: req.valid.body.reason,
+    changedBy: await adminName(req),
+  });
+  res.json({ order });
+}
+
+export async function patchOrderDelivery(req, res) {
+  const order = await setUndelivered(req.valid.params.id, req.valid.body.deliveryStatus === "UNDELIVERED", {
+    reason: req.valid.body.reason,
+    changedBy: await adminName(req),
+  });
   res.json({ order });
 }
