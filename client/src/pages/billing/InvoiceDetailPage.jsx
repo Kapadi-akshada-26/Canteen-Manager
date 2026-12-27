@@ -96,7 +96,7 @@ export default function InvoiceDetailPage() {
       />
 
       <div className="grid gap-6 lg:grid-cols-3">
-        <div className="space-y-6 lg:col-span-2">
+        <div className="min-w-0 space-y-6 lg:col-span-2">
           <Card className="gap-0 pb-0">
             <CardHeader className="pb-4">
               <CardTitle>Items</CardTitle>

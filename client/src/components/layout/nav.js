@@ -9,7 +9,7 @@ import {
   Settings,
 } from "lucide-react";
 
-// Single source for the sidebar links and page titles
+// Single source for the navigation pills. Settings lives in the account menu instead (inPills: false).
 export const NAV_ITEMS = [
   { to: "/", label: "Dashboard", icon: LayoutDashboard },
   { to: "/companies", label: "Companies", icon: Building2 },
@@ -18,5 +18,5 @@ export const NAV_ITEMS = [
   { to: "/billing", label: "Billing", icon: FileText },
   { to: "/payments", label: "Payments", icon: Wallet },
   { to: "/reports", label: "Reports", icon: BarChart3 },
-  { to: "/settings", label: "Settings", icon: Settings },
+  { to: "/settings", label: "Settings", icon: Settings, inPills: false },
 ];

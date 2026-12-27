@@ -8,7 +8,7 @@ function NativeSelect({ className, children, ...props }) {
     <div className={cn("relative", className)}>
       <select
         data-slot="native-select"
-        className="border-input focus-visible:border-ring focus-visible:ring-ring/50 aria-invalid:border-destructive h-9 w-full min-w-0 appearance-none rounded-md border bg-card py-1 pr-8 pl-3 text-base shadow-xs outline-none focus-visible:ring-[3px] disabled:cursor-not-allowed disabled:opacity-50 md:text-sm"
+        className="border-input focus-visible:border-ring focus-visible:ring-ring/50 aria-invalid:border-destructive h-10 w-full min-w-0 appearance-none rounded-xl border bg-card py-1 pr-8 pl-3 text-base shadow-xs outline-none focus-visible:ring-[3px] disabled:cursor-not-allowed disabled:opacity-50 md:text-sm"
         {...props}
       >
         {children}

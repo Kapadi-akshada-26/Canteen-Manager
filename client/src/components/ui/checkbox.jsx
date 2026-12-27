@@ -8,7 +8,7 @@ function Checkbox({ className, ...props }) {
       type="checkbox"
       data-slot="checkbox"
       className={cn(
-        "size-4 shrink-0 cursor-pointer rounded border-input accent-[var(--brand-teal)] focus-visible:ring-ring/50 focus-visible:ring-[3px] focus-visible:outline-none",
+        "size-4 shrink-0 cursor-pointer rounded border-input accent-[var(--brand-tangerine)] focus-visible:ring-ring/50 focus-visible:ring-[3px] focus-visible:outline-none",
         className,
       )}
       {...props}

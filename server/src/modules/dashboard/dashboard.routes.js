@@ -2,7 +2,7 @@ import { Router } from "express";
 import { prisma } from "../../lib/prisma.js";
 import { Decimal, sum } from "../../lib/money.js";
 import { addDays, businessDateString, dateOnlyUTC, monthStart, toISODate } from "../../utils/dates.js";
-import { salesOverTime, outstandingByCompany } from "../reports/reports.service.js";
+import { salesOverTime, outstandingByCompany, companyRevenue, topItems } from "../reports/reports.service.js";
 
 const router = Router();
 
@@ -28,6 +28,57 @@ router.get("/", async (_req, res) => {
       prisma.payment.findMany({ orderBy: [{ createdAt: "desc" }], take: 8, include: { company: { select: { name: true } }, invoice: { select: { invoiceNumber: true } } } }),
       prisma.invoice.findMany({ orderBy: [{ createdAt: "desc" }], take: 8, include: { company: { select: { name: true } } } }),
     ]);
+
+  // Extra cards for the bento dashboard: this month's top companies, popular dishes,
+  // today's open orders (the "queue") and this month's invoice totals.
+  const popularFrom = addDays(today, -89);
+  const [topCompanies, popular, queue, queueCount, monthInvoices, latestInvoices] = await Promise.all([
+    companyRevenue(monthFrom, today),
+    topItems(popularFrom, today, 6),
+    prisma.order.findMany({
+      where: { orderDate: today, status: { in: ["PENDING", "CONFIRMED"] } },
+      orderBy: [{ createdAt: "asc" }],
+      take: 6,
+      select: {
+        id: true,
+        orderNumber: true,
+        status: true,
+        totalAmount: true,
+        company: { select: { name: true } },
+        _count: { select: { items: true } },
+      },
+    }),
+    prisma.order.count({ where: { orderDate: today, status: { in: ["PENDING", "CONFIRMED"] } } }),
+    prisma.invoice.aggregate({
+      where: { invoiceDate: { gte: monthFrom, lte: today } },
+      _count: { _all: true },
+      _sum: { totalAmount: true, amountPaid: true },
+    }),
+    prisma.invoice.findMany({
+      orderBy: [{ invoiceDate: "desc" }, { id: "desc" }],
+      take: 4,
+      select: { id: true, invoiceNumber: true, status: true, totalAmount: true, amountPaid: true, company: { select: { name: true } } },
+    }),
+  ]);
+
+  // Popular dishes: best sellers of the last 90 days that are still on the menu,
+  // topped up with other active items so the menu card is never empty.
+  const popularIds = popular.map((p) => p.foodItemId);
+  const select = { id: true, name: true, category: true, price: true };
+  const [popularActive, others] = await Promise.all([
+    prisma.foodItem.findMany({ where: { isActive: true, id: { in: popularIds } }, select }),
+    prisma.foodItem.findMany({ where: { isActive: true, id: { notIn: popularIds } }, orderBy: { name: "asc" }, take: 3, select }),
+  ]);
+  const soldQty = new Map(popular.map((p) => [p.foodItemId, p.quantity]));
+  const menuPicks = [
+    ...popularIds.map((id) => popularActive.find((m) => m.id === id)).filter(Boolean),
+    ...others,
+  ]
+    .slice(0, 3)
+    .map((m) => ({ ...m, soldLast90Days: soldQty.get(m.id) ?? 0 }));
+
+  const invTotal = new Decimal(monthInvoices._sum.totalAmount ?? 0);
+  const invPaid = new Decimal(monthInvoices._sum.amountPaid ?? 0);
 
   // Fill in days with no sales so the chart has a continuous 30-day axis
   const byDay = new Map(daily.map((d) => [d.period, d]));
@@ -82,6 +133,13 @@ router.get("/", async (_req, res) => {
     last30Days,
     monthOrders: statusMonth.map((s) => ({ status: s.status, count: s._count._all, amount: s._sum.totalAmount ?? new Decimal(0) })),
     recent,
+    topCompanies: topCompanies.slice(0, 4),
+    menuPicks,
+    queue: { count: queueCount, orders: queue.map(({ _count, ...o }) => ({ ...o, itemCount: _count.items })) },
+    invoiceSummary: {
+      month: { count: monthInvoices._count._all, total: invTotal, paid: invPaid, due: invTotal.sub(invPaid) },
+      latest: latestInvoices,
+    },
   });
 });
 

@@ -39,33 +39,40 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="grid min-h-svh lg:grid-cols-2">
-      <div className="relative hidden flex-col justify-between overflow-hidden bg-primary p-12 text-primary-foreground lg:flex">
-        <div className="absolute -right-24 -top-24 size-96 rounded-full bg-brand-teal/25 blur-3xl" />
-        <div className="absolute -bottom-32 -left-16 size-96 rounded-full bg-brand-emerald/20 blur-3xl" />
+    <div className="grid min-h-svh gap-3 p-3 lg:grid-cols-[1.1fr_1fr]">
+      <div className="relative hidden flex-col justify-between overflow-hidden rounded-[2rem] bg-brand-ink p-12 text-white lg:flex">
+        <div className="absolute -top-24 -right-24 size-96 rounded-full bg-brand-tangerine/40 blur-3xl" />
+        <div className="absolute -bottom-32 -left-16 size-96 rounded-full bg-brand-emerald/25 blur-3xl" />
         <div className="relative flex items-center gap-3">
-          <img src="/favicon.svg" alt="" className="size-10 rounded-xl ring-1 ring-white/15" />
-          <span className="text-xl font-semibold tracking-tight">MealFlow</span>
+          <img src="/favicon.svg" alt="" className="size-10" />
+          <span className="font-display text-2xl font-extrabold tracking-tight">
+            Meal<span className="text-brand-tangerine">Flow</span>
+          </span>
         </div>
-        <div className="relative max-w-md">
-          <h2 className="text-4xl font-semibold leading-tight tracking-tight">
-            Company meal orders, billing and dues in one place.
+        <div className="relative max-w-lg">
+          <p className="mb-5 inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/10 px-3 py-1 text-xs font-semibold backdrop-blur">
+            <span className="size-1.5 rounded-full bg-brand-emerald" /> Corporate canteen, sorted
+          </p>
+          <h2 className="font-display text-5xl leading-[1.05] font-bold tracking-tight">
+            Meals out. <span className="text-brand-tangerine">Bills in.</span> Dues tracked.
           </h2>
-          <p className="mt-4 text-primary-foreground/70">
-            Record daily deliveries, generate invoices automatically and always know what each company owes.
+          <p className="mt-5 text-white/70">
+            Record daily deliveries, generate GST invoices in a click and always know what each company owes.
           </p>
         </div>
-        <p className="relative text-sm text-primary-foreground/50">Corporate canteen management</p>
+        <p className="relative text-sm text-white/40">Satpur MIDC, Nashik</p>
       </div>
 
-      <div className="flex items-center justify-center p-6">
+      <div className="flex items-center justify-center rounded-[2rem] bg-card p-6 lg:border">
         <div className="w-full max-w-sm">
           <div className="mb-8 flex items-center gap-3 lg:hidden">
-            <img src="/favicon.svg" alt="" className="size-9 rounded-xl" />
-            <span className="text-xl font-semibold tracking-tight">MealFlow</span>
+            <img src="/favicon.svg" alt="" className="size-9" />
+            <span className="font-display text-xl font-extrabold tracking-tight">
+              Meal<span className="text-brand-tangerine">Flow</span>
+            </span>
           </div>
-          <h1 className="text-2xl font-semibold tracking-tight">Sign in</h1>
-          <p className="mt-1 text-sm text-muted-foreground">Use your canteen admin account.</p>
+          <h1 className="text-3xl font-bold">Welcome back</h1>
+          <p className="mt-1.5 text-sm text-muted-foreground">Sign in with your canteen admin account.</p>
 
           <form onSubmit={handleSubmit} className="mt-8 space-y-5">
             <div className="space-y-2">
@@ -91,11 +98,11 @@ export default function LoginPage() {
               />
             </div>
             {error && (
-              <p role="alert" className="rounded-md bg-destructive/10 px-3 py-2 text-sm text-destructive">
+              <p role="alert" className="rounded-xl bg-destructive/10 px-3 py-2 text-sm text-destructive">
                 {error}
               </p>
             )}
-            <Button type="submit" className="h-10 w-full" disabled={submitting}>
+            <Button type="submit" size="lg" className="w-full" disabled={submitting}>
               {submitting && <Loader2 className="animate-spin" />}
               Sign in
             </Button>

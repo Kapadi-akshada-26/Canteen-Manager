@@ -9,7 +9,7 @@ export default function ProtectedRoute() {
   if (loading) {
     return (
       <div className="flex min-h-svh items-center justify-center">
-        <Loader2 className="size-6 animate-spin text-brand-teal" />
+        <Loader2 className="size-6 animate-spin text-brand-tangerine" />
       </div>
     );
   }
