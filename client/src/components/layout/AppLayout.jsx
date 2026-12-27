@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, NavLink, Outlet } from "react-router-dom";
 import { ChevronDown, LogOut, Plus, Settings } from "lucide-react";
+import { Brand } from "@/components/Brand";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/context/AuthContext";
 import { NAV_ITEMS } from "./nav";
@@ -66,7 +67,7 @@ function AccountMenu() {
         aria-haspopup="menu"
       >
         <span className="flex size-8 items-center justify-center rounded-full bg-brand-ink text-xs font-bold text-white">{initials}</span>
-        <span className="hidden max-w-36 truncate md:inline">{admin?.name}</span>
+        <span className="hidden max-w-36 truncate md:inline xl:hidden min-[1360px]:inline">{admin?.name}</span>
         <ChevronDown className="size-4 text-muted-foreground" />
       </button>
       {open && (
@@ -99,11 +100,8 @@ function AccountMenu() {
 
 export function Logo({ className }) {
   return (
-    <Link to="/" className={cn("flex shrink-0 items-center gap-2", className)}>
-      <img src="/favicon.svg" alt="" className="size-9" />
-      <span className="font-display text-lg leading-none font-extrabold tracking-tight">
-        Meal<span className="text-brand-tangerine">Flow</span>
-      </span>
+    <Link to="/" aria-label="MealFlow, go to dashboard" className={cn("shrink-0", className)}>
+      <Brand className="text-lg" />
     </Link>
   );
 }
@@ -119,7 +117,7 @@ export default function AppLayout() {
             <div className="ml-auto flex items-center gap-2 xl:ml-0">
               <Link
                 to="/orders/new"
-                className="flex items-center gap-1.5 rounded-full bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground shadow-[0_6px_16px_-6px_rgba(255,90,31,0.6)] transition-colors hover:bg-brand-tangerine-dark"
+                className="flex shrink-0 items-center gap-1.5 rounded-full bg-primary px-4 py-2 text-sm whitespace-nowrap font-semibold text-primary-foreground shadow-[0_6px_16px_-6px_rgba(255,90,31,0.6)] transition-colors hover:bg-brand-tangerine-dark"
               >
                 <Plus className="size-4" />
                 <span className="hidden sm:inline">New order</span>
