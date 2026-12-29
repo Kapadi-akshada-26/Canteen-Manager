@@ -9,6 +9,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import ClosureDates from "@/components/settings/ClosureDates";
+import ExcelDownload from "@/components/settings/ExcelDownload";
 import RecycleBin from "@/components/settings/RecycleBin";
 import { ErrorState, FieldError, LoadingState, PageHeader } from "@/components/common";
 
@@ -101,6 +102,7 @@ export default function SettingsPage() {
         </Button>
       </form>
       <ClosureDates />
+      <ExcelDownload />
       <RecycleBin />
     </>
   );

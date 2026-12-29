@@ -69,7 +69,7 @@ export default function CompanyDetailPage() {
             {company.name} <ActiveBadge active={company.isActive} />
           </span>
         }
-        description={`${cycleLabel(company.billingCycle)} billing`}
+        description={`${cycleLabel(company.billingCycle)} billing${Number(company.discountRate) > 0 ? ` · ${Number(company.discountRate)}% discount` : ""}`}
         actions={
           <>
             <Button variant="outline" onClick={toggleActive}>

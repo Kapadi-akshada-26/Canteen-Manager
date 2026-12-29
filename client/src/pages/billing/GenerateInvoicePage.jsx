@@ -4,7 +4,7 @@ import { ArrowLeft, Loader2, FileCheck2, Info } from "lucide-react";
 import { toast } from "sonner";
 import { api, errorMessage } from "@/lib/api";
 import { useDebounced, useFetch } from "@/hooks/useFetch";
-import { BILLING_CYCLES, formatCurrency, formatDate, mealLabel, periodFor, previousPeriod, todayISO } from "@/lib/format";
+import { BILLING_CYCLES, discountLabel, formatCurrency, formatDate, mealLabel, periodFor, previousPeriod, todayISO } from "@/lib/format";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -14,6 +14,7 @@ import { NativeSelect } from "@/components/ui/native-select";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { EmptyState, ErrorState, LoadingState, PageHeader } from "@/components/common";
+import DiscountInput from "@/components/billing/DiscountInput";
 
 const CUSTOM = "CUSTOM";
 
@@ -29,15 +30,17 @@ export default function GenerateInvoicePage() {
   const [invoiceDate, setInvoiceDate] = useState(todayISO());
   const [gstEnabled, setGstEnabled] = useState(false);
   const [gstRate, setGstRate] = useState("5");
+  const [discount, setDiscount] = useState({ type: "PERCENT", value: "0" });
   const [notes, setNotes] = useState("");
   const [saving, setSaving] = useState(false);
 
-  // When a company is chosen, switch to its billing cycle and the last complete period
+  // When a company is chosen, switch to its billing cycle, the last complete period and its usual discount
   const company = companies.find((c) => String(c.id) === companyId);
   useEffect(() => {
     if (!company) return;
     setCycle(company.billingCycle);
     setPeriod(previousPeriod(company.billingCycle));
+    setDiscount({ type: "PERCENT", value: String(Number(company.discountRate)) });
   }, [company]);
 
   const changeCycle = (value) => {
@@ -49,7 +52,15 @@ export default function GenerateInvoicePage() {
 
   const previewParams = useDebounced(
     companyId && period.start && period.end
-      ? { companyId, periodStart: period.start, periodEnd: period.end, gstEnabled: String(gstEnabled), gstRate: gstRate || 0 }
+      ? {
+          companyId,
+          periodStart: period.start,
+          periodEnd: period.end,
+          gstEnabled: String(gstEnabled),
+          gstRate: gstRate || 0,
+          discountType: discount.type,
+          discountValue: discount.value || 0,
+        }
       : null,
     250,
   );
@@ -66,6 +77,8 @@ export default function GenerateInvoicePage() {
         invoiceDate,
         gstEnabled,
         gstRate: Number(gstRate) || 0,
+        discountType: discount.type,
+        discountValue: Number(discount.value) || 0,
         notes,
       });
       toast.success(`Invoice ${res.data.invoice.invoiceNumber} created`);
@@ -152,6 +165,10 @@ export default function GenerateInvoicePage() {
                 <Label htmlFor="g-invdate">Invoice date</Label>
                 <Input id="g-invdate" type="date" value={invoiceDate} onChange={(e) => setInvoiceDate(e.target.value)} />
               </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="g-discount">Discount</Label>
+                <DiscountInput id="g-discount" value={discount} onChange={setDiscount} />
+              </div>
               <label className="flex items-center gap-2.5 text-sm font-medium">
                 <Checkbox checked={gstEnabled} onChange={(e) => setGstEnabled(e.target.checked)} id="g-gst" />
                 Add GST to this invoice
@@ -218,6 +235,7 @@ export default function GenerateInvoicePage() {
               </Table>
               <div className="space-y-2 border-t p-6 text-sm">
                 <Row label="Subtotal" value={preview.subtotal} />
+                {Number(preview.discountAmount) > 0 && <Row label={discountLabel(preview.discountRate)} value={-preview.discountAmount} />}
                 {preview.gstEnabled && (
                   <>
                     <Row label={`CGST @ ${Number(preview.gstRate) / 2}%`} value={preview.cgstAmount} />

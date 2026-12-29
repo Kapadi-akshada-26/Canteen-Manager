@@ -110,6 +110,8 @@ model Company {
   billingCycle   BillingCycle @default(MONTHLY)
   // Amount the company already owed before MealFlow started (positive = they owe us)
   openingBalance Decimal      @default(0) @db.Decimal(12, 2)
+  // Usual discount in percent, filled in on each new invoice
+  discountRate   Decimal      @default(0) @db.Decimal(5, 2)
   isActive       Boolean      @default(true)
   createdAt      DateTime     @default(now())
   updatedAt      DateTime     @updatedAt
@@ -128,6 +130,8 @@ model FoodItem {
   category  MealCategory
   price     Decimal      @db.Decimal(10, 2)
   isActive  Boolean      @default(true)
+  // Key of its photo in MenuImage, or null
+  imageKey  String?      @db.VarChar(36)
   createdAt DateTime     @default(now())
   updatedAt DateTime     @updatedAt
 
@@ -271,12 +275,19 @@ model Invoice {
   periodStart   DateTime      @db.Date
   periodEnd     DateTime      @db.Date
   subtotal      Decimal       @db.Decimal(12, 2)
+  // Taken off the subtotal before GST. discountRate is null when a fixed amount was given.
+  discountRate   Decimal?  @db.Decimal(5, 2)
+  discountAmount Decimal   @default(0) @db.Decimal(12, 2)
+  // The last change made to the discount after the invoice was generated
+  discountReason String?   @db.VarChar(500)
+  discountBy     String?   @db.VarChar(100)
+  discountAt     DateTime?
   // Optional GST, chosen per invoice. Split equally into CGST and SGST (intra-state).
   gstEnabled    Boolean       @default(false)
   gstRate       Decimal       @default(0) @db.Decimal(5, 2)
   cgstAmount    Decimal       @default(0) @db.Decimal(12, 2)
   sgstAmount    Decimal       @default(0) @db.Decimal(12, 2)
-  // subtotal + CGST + SGST
+  // subtotal - discount + CGST + SGST
   totalAmount   Decimal       @db.Decimal(12, 2)
   // Sum of payments recorded against this invoice; kept in step inside each payment transaction
   amountPaid    Decimal       @default(0) @db.Decimal(12, 2)
@@ -395,4 +406,12 @@ model DeletedRecord {
   restoredAt DateTime?
 
   @@index([type, recordId])
+}
+
+// Menu photos, kept in the database because the free server's disk is wiped on every restart.
+// Separate from FoodItem so lists don't load them. A deleted item's photo stays, so it can be restored.
+model MenuImage {
+  key       String   @id @db.VarChar(36)
+  data      Bytes    @db.MediumBlob
+  createdAt DateTime @default(now())
 }

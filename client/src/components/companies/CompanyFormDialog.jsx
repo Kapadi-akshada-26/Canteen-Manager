@@ -21,6 +21,7 @@ const EMPTY = {
   gstNumber: "",
   billingCycle: "MONTHLY",
   openingBalance: "0",
+  discountRate: "0",
 };
 
 // Add or edit a company. Pass `company` to edit, or null to add.
@@ -46,7 +47,7 @@ export default function CompanyFormDialog({ open, onOpenChange, company, onSaved
     setSaving(true);
     setErrors({});
     try {
-      const body = { ...form, openingBalance: form.openingBalance === "" ? 0 : form.openingBalance };
+      const body = { ...form, openingBalance: form.openingBalance === "" ? 0 : form.openingBalance, discountRate: form.discountRate || 0 };
       const res = company ? await api.put(`/companies/${company.id}`, body) : await api.post("/companies", body);
       toast.success(company ? "Company updated" : "Company added");
       onSaved?.(res.data.company);
@@ -119,6 +120,22 @@ export default function CompanyFormDialog({ open, onOpenChange, company, onSaved
             />
             <p className="text-xs text-muted-foreground">Amount already owed before using MealFlow.</p>
             <FieldError message={errors.openingBalance} />
+          </div>
+
+          <div className="space-y-1.5">
+            <Label htmlFor="c-discountRate">Usual discount (%)</Label>
+            <Input
+              id="c-discountRate"
+              type="number"
+              step="0.01"
+              min="0"
+              max="100"
+              value={form.discountRate}
+              onChange={set("discountRate")}
+              aria-invalid={!!errors.discountRate}
+            />
+            <p className="text-xs text-muted-foreground">Filled in on each new invoice. You can change it there.</p>
+            <FieldError message={errors.discountRate} />
           </div>
 
           <DialogFooter className="sm:col-span-2">

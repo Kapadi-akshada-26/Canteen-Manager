@@ -229,7 +229,7 @@ export default function DashboardPage() {
             <div className="grid gap-4 sm:grid-cols-3">
               {d.menuPicks.map((m) => (
                 <div key={m.id} className="overflow-hidden rounded-2xl border bg-card transition-shadow hover:shadow-md">
-                  <FoodVisual category={m.category} className="h-36" />
+                  <FoodVisual category={m.category} imageKey={m.imageKey} className="h-36" />
                   <div className="p-3.5">
                     <div className="flex items-start justify-between gap-2">
                       <p className="line-clamp-2 text-sm font-semibold">{m.name}</p>

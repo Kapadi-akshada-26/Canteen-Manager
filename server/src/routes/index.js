@@ -4,7 +4,9 @@ import { requireAuth } from "../middleware/auth.js";
 import authRoutes from "../modules/auth/auth.routes.js";
 import companyRoutes from "../modules/companies/companies.routes.js";
 import companyHistoryRoutes from "../modules/companies/history.routes.js";
+import exportRoutes from "../modules/export/export.routes.js";
 import foodItemRoutes from "../modules/food-items/food-items.routes.js";
+import menuImageRoutes from "../modules/food-items/menuImages.js";
 import orderRoutes from "../modules/orders/orders.routes.js";
 import invoiceRoutes from "../modules/invoices/invoices.routes.js";
 import paymentRoutes from "../modules/payments/payments.routes.js";
@@ -25,6 +27,7 @@ router.get("/health", async (_req, res) => {
 });
 
 router.use("/auth", authRoutes);
+router.use("/menu-images", menuImageRoutes);
 
 // Everything below requires a logged-in admin
 router.use("/companies", requireAuth, companyRoutes, companyHistoryRoutes, ledgerRoutes);
@@ -35,6 +38,7 @@ router.use("/payments", requireAuth, paymentRoutes);
 router.use("/schedules", requireAuth, scheduleRoutes);
 router.use("/closures", requireAuth, closureRoutes);
 router.use("/recycle-bin", requireAuth, recycleBinRoutes);
+router.use("/export", requireAuth, exportRoutes);
 router.use("/settings", requireAuth, settingsRoutes);
 router.use("/dashboard", requireAuth, dashboardRoutes);
 router.use("/reports", requireAuth, reportRoutes);

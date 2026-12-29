@@ -3,6 +3,7 @@ import { AppError } from "../../utils/AppError.js";
 import { adminName } from "../orders/orderHistory.js";
 import { moveToBin, rupees } from "../recycle-bin/bin.js";
 import { activeWhere } from "../../utils/validators.js";
+import { replaceImage } from "./menuImages.js";
 
 export async function listFoodItems(req, res) {
   const { search, category, status } = req.valid.query;
@@ -18,13 +19,22 @@ export async function listFoodItems(req, res) {
 }
 
 export async function createFoodItem(req, res) {
-  const item = await prisma.foodItem.create({ data: req.valid.body });
+  const { image, ...data } = req.valid.body;
+  const item = await prisma.$transaction(async (tx) =>
+    tx.foodItem.create({ data: { ...data, imageKey: await replaceImage(tx, null, image) } }),
+  );
   res.status(201).json({ item });
 }
 
 // Changing the price affects new orders only: existing orders keep their saved unit price
 export async function updateFoodItem(req, res) {
-  const item = await prisma.foodItem.update({ where: { id: req.valid.params.id }, data: req.valid.body });
+  const { id } = req.valid.params;
+  const { image, ...data } = req.valid.body;
+  const item = await prisma.$transaction(async (tx) => {
+    const old = await tx.foodItem.findUnique({ where: { id }, select: { imageKey: true } });
+    if (!old) throw new AppError(404, "Menu item not found");
+    return tx.foodItem.update({ where: { id }, data: { ...data, imageKey: await replaceImage(tx, old.imageKey, image) } });
+  });
   res.json({ item });
 }
 
