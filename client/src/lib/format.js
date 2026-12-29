@@ -68,6 +68,9 @@ export const deliveryLabel = (v) => DELIVERY_STATUSES.find((s) => s.value === v)
 
 export const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((label, i) => ({ value: i + 1, label }));
 
+// "Discount (5%)", or "Discount" when a fixed amount was given
+export const discountLabel = (rate) => (rate === null ? "Discount" : `Discount (${Number(rate)}%)`);
+
 export const BILLING_CYCLES = [
   { value: "DAILY", label: "Daily" },
   { value: "WEEKLY", label: "Weekly" },

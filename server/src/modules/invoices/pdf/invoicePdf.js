@@ -1,6 +1,7 @@
 import PDFDocument from "pdfkit";
 import { Decimal } from "../../../lib/money.js";
 import { MEAL_LABEL } from "../../../utils/validators.js";
+import { discountLabel } from "./discountLabel.js";
 import { amountInWords } from "../../../utils/words.js";
 
 // Built-in PDF fonts have no ₹ glyph, so amounts are printed as "Rs. 1,234.50"
@@ -106,6 +107,7 @@ export function renderInvoicePdf(stream, { invoice, settings, account }) {
     y += bold ? 18 : 15;
   };
   totalRow("Subtotal", money(invoice.subtotal));
+  if (Number(invoice.discountAmount) > 0) totalRow(discountLabel(invoice), `- ${money(invoice.discountAmount)}`);
   if (invoice.gstEnabled) {
     const half = Number(invoice.gstRate) / 2;
     totalRow(`CGST @ ${half}%`, money(invoice.cgstAmount));

@@ -1,15 +1,16 @@
 import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { ArrowLeft, Download, Loader2, Printer, Trash2, Wallet } from "lucide-react";
+import { ArrowLeft, Download, Loader2, Percent, Printer, Trash2, Wallet } from "lucide-react";
 import { toast } from "sonner";
 import { downloadFile, errorMessage, printPdf } from "@/lib/api";
 import { confirmDelete } from "@/lib/remove";
 import { useFetch } from "@/hooks/useFetch";
-import { formatCurrency, formatDate, mealLabel, methodLabel } from "@/lib/format";
+import { discountLabel, formatCurrency, formatDate, formatDateTime, mealLabel, methodLabel } from "@/lib/format";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { EmptyState, ErrorState, InvoiceStatusBadge, LoadingState, PageHeader } from "@/components/common";
+import DiscountDialog from "@/components/billing/DiscountDialog";
 import RecordPaymentDialog from "@/components/billing/RecordPaymentDialog";
 
 export default function InvoiceDetailPage() {
@@ -17,6 +18,7 @@ export default function InvoiceDetailPage() {
   const navigate = useNavigate();
   const { data, loading, error, reload } = useFetch(`/invoices/${id}`);
   const [paying, setPaying] = useState(false);
+  const [discounting, setDiscounting] = useState(false);
   const [downloading, setDownloading] = useState(false);
   const [printing, setPrinting] = useState(false);
 
@@ -84,6 +86,9 @@ export default function InvoiceDetailPage() {
             <Button variant="outline" onClick={downloadPdf} disabled={downloading}>
               {downloading ? <Loader2 className="animate-spin" /> : <Download />} A4 PDF
             </Button>
+            <Button variant="outline" onClick={() => setDiscounting(true)}>
+              <Percent /> Discount
+            </Button>
             {inv.payments.length === 0 && (
               <Button variant="outline" onClick={removeInvoice}>
                 <Trash2 /> Delete invoice
@@ -129,6 +134,7 @@ export default function InvoiceDetailPage() {
             </Table>
             <div className="ml-auto w-full max-w-xs space-y-2 border-t p-6 text-sm">
               <Line label="Subtotal" value={inv.subtotal} />
+              {Number(inv.discountAmount) > 0 && <Line label={discountLabel(inv.discountRate)} value={-inv.discountAmount} />}
               {inv.gstEnabled && (
                 <>
                   <Line label={`CGST @ ${Number(inv.gstRate) / 2}%`} value={inv.cgstAmount} />
@@ -144,6 +150,12 @@ export default function InvoiceDetailPage() {
                 <span>Balance due</span>
                 <span className="tabular-nums">{formatCurrency(due)}</span>
               </div>
+              {inv.discountAt && (
+                <p className="text-xs text-muted-foreground">
+                  Discount changed {formatDateTime(inv.discountAt)} by {inv.discountBy}
+                  {inv.discountReason && `: ${inv.discountReason}`}
+                </p>
+              )}
             </div>
           </Card>
 
@@ -227,6 +239,7 @@ export default function InvoiceDetailPage() {
         </div>
       </div>
 
+      <DiscountDialog open={discounting} onOpenChange={setDiscounting} invoice={inv} onSaved={reload} />
       <RecordPaymentDialog open={paying} onOpenChange={setPaying} companyId={inv.companyId} invoiceId={inv.id} onSaved={reload} />
     </>
   );

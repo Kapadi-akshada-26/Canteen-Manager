@@ -1,6 +1,6 @@
 import { prisma } from "../../lib/prisma.js";
 import { AppError } from "../../utils/AppError.js";
-import { buildDraft, createInvoice, deleteInvoice } from "./invoices.service.js";
+import { buildDraft, createInvoice, deleteInvoice, setDiscount } from "./invoices.service.js";
 import { adminName } from "../orders/orderHistory.js";
 import { renderBillPdf } from "./pdf/billPdf.js";
 import { renderInvoicePdf } from "./pdf/invoicePdf.js";
@@ -74,6 +74,11 @@ export async function getInvoice(req, res) {
   // Each payment is shown with the part of it that went to this invoice
   const { allocations, ...rest } = invoice;
   res.json({ invoice: { ...rest, payments: allocations.map(({ payment, amount }) => ({ ...payment, paymentTotal: payment.amount, amount })) } });
+}
+
+export async function putDiscount(req, res) {
+  const invoice = await setDiscount(req.valid.params.id, req.valid.body, await adminName(req));
+  res.json({ invoice });
 }
 
 export async function removeInvoice(req, res) {

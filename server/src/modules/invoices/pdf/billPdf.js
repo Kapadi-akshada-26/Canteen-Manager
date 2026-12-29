@@ -1,6 +1,7 @@
 import PDFDocument from "pdfkit";
 import { Decimal } from "../../../lib/money.js";
 import { MEAL_LABEL } from "../../../utils/validators.js";
+import { discountLabel } from "./discountLabel.js";
 import { amountInWords } from "../../../utils/words.js";
 
 // Small bill for an 80 mm receipt (thermal) printer. Black only, because these printers have no colour.
@@ -80,6 +81,7 @@ function draw(doc, { invoice, settings, account }) {
 
   // Totals
   row("Subtotal", num(invoice.subtotal));
+  if (Number(invoice.discountAmount) > 0) row(discountLabel(invoice), `- ${num(invoice.discountAmount)}`);
   if (invoice.gstEnabled) {
     const half = Number(invoice.gstRate) / 2;
     row(`CGST @ ${half}%`, num(invoice.cgstAmount));

@@ -48,7 +48,7 @@ In development the client forwards `/api` requests to the server, so no extra co
 | `npm run db:deploy` | Apply existing migrations (production) |
 | `npm run db:seed` | Create the admin from `ADMIN_*` in `.env` (skips if it exists) |
 | `npm run db:studio` | Browse the database in Prisma Studio |
-| `npm test` | Run the 52 API tests against a throw-away `TEST_DATABASE_URL` database (see DEPLOY.md) |
+| `npm test` | Run the 57 API tests against a throw-away `TEST_DATABASE_URL` database (see DEPLOY.md) |
 
 ## API
 
@@ -76,9 +76,10 @@ In development the client forwards `/api` requests to the server, so no extra co
 | GET / POST | `/api/closures` | Bearer | List (`from`) / add a holiday or closed date |
 | DELETE | `/api/closures/:id` | Bearer | Remove a holiday or closed date |
 | GET | `/api/companies/:id/history` | Bearer | Orders by day with items, changes and invoice, plus invoices and payments (`date`, or `from` and `to`) |
-| GET | `/api/invoices/preview` | Bearer | What an invoice would contain (`companyId`, `periodStart`, `periodEnd`, `gstEnabled`, `gstRate`) |
+| GET | `/api/invoices/preview` | Bearer | What an invoice would contain (`companyId`, `periodStart`, `periodEnd`, `gstEnabled`, `gstRate`, `discountType`, `discountValue`) |
 | GET / POST | `/api/invoices` | Bearer | List (`companyId`, `status`, `open`, `from`, `to`) / generate |
 | GET / DELETE | `/api/invoices/:id` | Bearer | Details / delete (only without payments; orders become unbilled) |
+| PUT | `/api/invoices/:id/discount` | Bearer | `{ discountType: "PERCENT" or "AMOUNT", discountValue, reason }`. Never below what is already paid |
 | GET / POST | `/api/payments` | Bearer | List (`companyId`, `invoiceId`, `method`, `from`, `to`) / record, for one invoice (`invoiceId`) or split over several (`allocations`) |
 | DELETE | `/api/payments/:id` | Bearer | Remove a payment entered by mistake |
 | POST | `/api/recycle-bin/unlock` | Bearer | `{ password }` → `{ token }` for 15 minutes, sent as `X-Recycle-Bin-Token` |
@@ -87,11 +88,12 @@ In development the client forwards `/api` requests to the server, so no extra co
 | GET | `/api/companies/:id/ledger` | Bearer | Opening balance, invoices and payments with running balance |
 | GET | `/api/companies/:id/payables` | Bearer | Open invoices and opening balance still due |
 | GET | `/api/invoices/:id/pdf` | Bearer | Download the invoice PDF (A4), or the small receipt-printer bill with `?size=80mm` |
+| GET | `/api/export` | Bearer | All data as one Excel file |
 | GET / PUT | `/api/settings` | Bearer | Canteen details printed on invoices |
 | GET | `/api/dashboard` | Bearer | Today's and this month's figures, 30-day sales, dues, recent transactions |
 | GET | `/api/reports` | Bearer | Sales by day/week/month, company revenue, top items, outstanding, collections (`from`, `to`, `groupBy`) |
 
-"Sales" in the dashboard and reports means delivered orders by order date, before GST. "Today" is worked out in India time (IST).
+"Sales" in the dashboard and reports means delivered orders by order date, before discounts and GST. "Today" is worked out in India time (IST).
 
 Order status changes: Pending → Confirmed / Delivered / Cancelled; Confirmed → Pending / Delivered / Cancelled; Delivered → Confirmed (undo); Cancelled → Pending (restore).
 
@@ -104,6 +106,7 @@ See `server/prisma/schema.prisma`. Key rules:
 - **Price snapshot:** each order item stores the item name and unit price at order time, so menu price changes never change old orders or bills.
 - **No double billing:** an order has a single `invoiceId`. Once set, the order is billed and locked against edits and cancellation.
 - **Invoices** take only delivered orders in the period that are not billed yet. A late delivery can go on a second invoice for the same period without double billing.
+- **Discounts** are a percentage or an amount, taken off the subtotal before GST. A company's usual percentage is filled in on each new invoice, and an invoice's discount can be changed later.
 - **GST is optional per invoice** (checkbox and rate), split equally into CGST and SGST.
 - **Payments** are divided over invoices by `PaymentAllocation` rows, usually just one (partial payments allowed, never more than what is due, enforced in one SQL statement so two payments at once can't overpay). An allocation without an invoice settles the opening balance.
 - **Company ledger:** balance = opening balance + invoice totals − payments.

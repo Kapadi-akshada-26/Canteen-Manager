@@ -18,6 +18,7 @@ export const companyBody = z.object({
     .refine((v) => v === null || GSTIN.test(v), "GST number must be a valid 15-character GSTIN"),
   billingCycle: z.enum(["DAILY", "WEEKLY", "MONTHLY"]).default("MONTHLY"),
   openingBalance: money.default(0),
+  discountRate: money.refine((n) => n >= 0 && n <= 100, "Enter a discount from 0 to 100%").default(0),
 });
 
 export const companyStatusBody = z.object({ isActive: z.boolean() });
