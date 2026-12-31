@@ -37,7 +37,7 @@ export async function startApi() {
     await prisma.$disconnect();
   }
 
-  return { call, login, close, prisma, setToken: (t) => (token = t), setBinToken: (t) => (binToken = t) };
+  return { base, token: () => token, call, login, close, prisma, setToken: (t) => (token = t), setBinToken: (t) => (binToken = t) };
 }
 
 // A short unique suffix so names never clash between tests

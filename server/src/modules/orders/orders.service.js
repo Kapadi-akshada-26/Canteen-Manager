@@ -30,22 +30,29 @@ export const orderInclude = {
 
 /**
  * Builds order lines with prices snapshotted from the menu.
- * Items already on the order keep their saved price (existingPrices), so editing an
- * order never re-prices it. New items take the current menu price and must be active.
+ * Items already on the order keep their saved price (existing), so editing an order never
+ * re-prices it, unless it moves to another company. New items take the company's own rate,
+ * or the menu price if it has none, and must be active.
  */
-async function buildLines(tx, items, existingPrices = new Map()) {
-  const foods = await tx.foodItem.findMany({ where: { id: { in: items.map((i) => i.foodItemId) } } });
+async function buildLines(tx, companyId, items, existing = null) {
+  const ids = items.map((i) => i.foodItemId);
+  const foods = await tx.foodItem.findMany({ where: { id: { in: ids } } });
   const byId = new Map(foods.map((f) => [f.id, f]));
+  const rates = new Map(
+    (await tx.companyRate.findMany({ where: { companyId, foodItemId: { in: ids } } })).map((r) => [r.foodItemId, r.price]),
+  );
+  const existingItems = new Map((existing?.items ?? []).map((i) => [i.foodItemId, i]));
+  const keepPrices = existing?.companyId === companyId;
 
   let total = new Decimal(0);
   const lines = items.map(({ foodItemId, quantity }) => {
     const food = byId.get(foodItemId);
     if (!food) throw new AppError(400, `Menu item #${foodItemId} does not exist`);
 
-    const saved = existingPrices.get(foodItemId);
+    const saved = existingItems.get(foodItemId);
     if (!saved && !food.isActive) throw new AppError(400, `"${food.name}" is inactive and cannot be ordered`);
 
-    const unitPrice = saved ? saved.unitPrice : food.price;
+    const unitPrice = saved && keepPrices ? saved.unitPrice : (rates.get(foodItemId) ?? food.price);
     const itemName = saved ? saved.itemName : food.name;
     const lineTotal = new Decimal(unitPrice).mul(quantity);
     total = total.add(lineTotal);
@@ -68,7 +75,7 @@ export async function createOrderIn(tx, { companyId, items, orderDate, ...rest }
   if (!company) throw new AppError(400, "Company does not exist");
   if (!company.isActive) throw new AppError(400, `${company.name} is inactive. Activate it before adding orders.`);
 
-  const { lines, total } = await buildLines(tx, items);
+  const { lines, total } = await buildLines(tx, companyId, items);
   const year = orderDate.getUTCFullYear();
   const seq = await nextSequence(tx, `ORD-${year}`);
 
@@ -98,41 +105,43 @@ async function loadEditable(tx, id) {
 
 // Pending orders can be changed freely. Once confirmed (or delivered), a change needs a reason.
 // Every change is kept in the order's history either way.
-export async function updateOrder(id, { companyId, orderDate, mealSession, requestedDeliveryTime, notes, items, reason }, changedBy) {
-  return prisma.$transaction(async (tx) => {
-    const order = await loadEditable(tx, id);
-    if (order.status !== "PENDING" && !reason) {
-      throw new AppError(400, "This order is already confirmed. Enter a reason for the change.", [
-        { field: "reason", message: "Enter a reason for the change" },
-      ]);
-    }
+export async function updateOrder(id, data, changedBy) {
+  return prisma.$transaction((tx) => updateOrderIn(tx, id, data, changedBy));
+}
 
-    if (companyId !== order.companyId) {
-      const company = await tx.company.findUnique({ where: { id: companyId } });
-      if (!company) throw new AppError(400, "Company does not exist");
-      if (!company.isActive) throw new AppError(400, `${company.name} is inactive`);
-    }
+// The same inside an existing transaction. Also used by the daily sheet.
+export async function updateOrderIn(tx, id, { companyId, orderDate, mealSession, requestedDeliveryTime, notes, items, reason }, changedBy) {
+  const order = await loadEditable(tx, id);
+  if (order.status !== "PENDING" && !reason) {
+    throw new AppError(400, "This order is already confirmed. Enter a reason for the change.", [
+      { field: "reason", message: "Enter a reason for the change" },
+    ]);
+  }
 
-    const existingPrices = new Map(order.items.map((i) => [i.foodItemId, i]));
-    const { lines, total } = await buildLines(tx, items, existingPrices);
+  if (companyId !== order.companyId) {
+    const company = await tx.company.findUnique({ where: { id: companyId } });
+    if (!company) throw new AppError(400, "Company does not exist");
+    if (!company.isActive) throw new AppError(400, `${company.name} is inactive`);
+  }
 
-    // Guard against the order being billed between the check above and this write
-    const { count } = await tx.order.updateMany({
-      where: { id, invoiceId: null, updatedAt: order.updatedAt },
-      data: { companyId, orderDate, mealSession, requestedDeliveryTime, notes, totalAmount: total },
-    });
-    if (count === 0) throw new AppError(409, "This order changed while you were editing. Reload and try again.");
+  const { lines, total } = await buildLines(tx, companyId, items, order);
 
-    await tx.orderItem.deleteMany({ where: { orderId: id } });
-    await tx.orderItem.createMany({ data: lines.map((l) => ({ ...l, orderId: id })) });
-
-    const updated = await tx.order.findUnique({ where: { id }, include: orderInclude });
-    const changes = diffSnapshots(orderSnapshot(order), orderSnapshot(updated));
-    if (changes.length === 0) return updated;
-    await recordChange(tx, updated, { action: "EDITED", changes, reason, changedBy });
-
-    return tx.order.findUnique({ where: { id }, include: orderInclude });
+  // Guard against the order being billed between the check above and this write
+  const { count } = await tx.order.updateMany({
+    where: { id, invoiceId: null, updatedAt: order.updatedAt },
+    data: { companyId, orderDate, mealSession, requestedDeliveryTime, notes, totalAmount: total },
   });
+  if (count === 0) throw new AppError(409, "This order changed while you were editing. Reload and try again.");
+
+  await tx.orderItem.deleteMany({ where: { orderId: id } });
+  await tx.orderItem.createMany({ data: lines.map((l) => ({ ...l, orderId: id })) });
+
+  const updated = await tx.order.findUnique({ where: { id }, include: orderInclude });
+  const changes = diffSnapshots(orderSnapshot(order), orderSnapshot(updated));
+  if (changes.length === 0) return updated;
+  await recordChange(tx, updated, { action: "EDITED", changes, reason, changedBy });
+
+  return tx.order.findUnique({ where: { id }, include: orderInclude });
 }
 
 export async function changeStatus(id, status, { reason = null, changedBy }) {

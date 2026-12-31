@@ -120,6 +120,7 @@ model Company {
   invoices  Invoice[]
   payments  Payment[]
   schedules RecurringOrderSchedule[]
+  rates     CompanyRate[]
 
   @@index([isActive])
 }
@@ -138,9 +139,39 @@ model FoodItem {
   orderItems    OrderItem[]
   invoiceItems  InvoiceItem[]
   scheduleItems RecurringOrderScheduleItem[]
+  companyRates  CompanyRate[]
+  sheetColumns  SheetColumn[]
 
   @@unique([name, category])
   @@index([category, isActive])
+}
+
+// A company's own price for a menu item. Without one, the menu price is used.
+model CompanyRate {
+  companyId  Int
+  foodItemId Int
+  price      Decimal  @db.Decimal(10, 2)
+  updatedAt  DateTime @updatedAt
+
+  company  Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  foodItem FoodItem @relation(fields: [foodItemId], references: [id], onDelete: Cascade)
+
+  @@id([companyId, foodItemId])
+  @@index([foodItemId])
+}
+
+// A quantity column of the daily sheet, e.g. "eve tea" = Tea at Evening snacks.
+// Uploaded Excel files are matched to these by name.
+model SheetColumn {
+  id          Int         @id @default(autoincrement())
+  name        String      @unique @db.VarChar(100)
+  foodItemId  Int
+  mealSession MealSession
+  position    Int
+
+  foodItem FoodItem @relation(fields: [foodItemId], references: [id], onDelete: Cascade)
+
+  @@unique([foodItemId, mealSession])
 }
 
 model Order {

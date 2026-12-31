@@ -95,7 +95,7 @@ export async function deleteCompany(req, res) {
   await prisma.$transaction(async (tx) => {
     const company = await tx.company.findUnique({
       where: { id },
-      include: { schedules: { include: { items: true } }, _count: { select: { orders: true, invoices: true, payments: true } } },
+      include: { schedules: { include: { items: true } }, rates: true, _count: { select: { orders: true, invoices: true, payments: true } } },
     });
     if (!company) throw new AppError(404, "Company not found");
     const { _count, ...data } = company;

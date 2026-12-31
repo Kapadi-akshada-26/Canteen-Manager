@@ -1,4 +1,4 @@
-import { prisma } from "../../lib/prisma.js";
+import { prisma, READ_LATEST } from "../../lib/prisma.js";
 import { Decimal, sum } from "../../lib/money.js";
 import { AppError } from "../../utils/AppError.js";
 import { day, moveToBin, rupees } from "../recycle-bin/bin.js";
@@ -94,7 +94,7 @@ export async function recordPayment({ allocations, ...data }) {
       include: paymentInclude,
     });
     return presentPayment(payment);
-  });
+  }, READ_LATEST);
 }
 
 // Moves a payment entered by mistake to the recycle bin and gives the amounts back to its invoices

@@ -9,6 +9,7 @@ import CompaniesPage from "@/pages/companies/CompaniesPage";
 import CompanyDetailPage from "@/pages/companies/CompanyDetailPage";
 import MenuPage from "@/pages/menu/MenuPage";
 import OrdersPage from "@/pages/orders/OrdersPage";
+import DailySheetPage from "@/pages/orders/DailySheetPage";
 import OrderFormPage from "@/pages/orders/OrderFormPage";
 import OrderDetailPage from "@/pages/orders/OrderDetailPage";
 import BillingPage from "@/pages/billing/BillingPage";
@@ -33,6 +34,7 @@ export default function App() {
               <Route path="companies/:id" element={<CompanyDetailPage />} />
               <Route path="menu" element={<MenuPage />} />
               <Route path="orders" element={<OrdersPage />} />
+              <Route path="orders/sheet" element={<DailySheetPage />} />
               <Route path="orders/new" element={<OrderFormPage />} />
               <Route path="orders/:id" element={<OrderDetailPage />} />
               <Route path="orders/:id/edit" element={<OrderFormPage />} />

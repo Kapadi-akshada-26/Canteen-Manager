@@ -21,6 +21,7 @@ import {
 import CompanyFormDialog from "@/components/companies/CompanyFormDialog";
 import CompanyHistory from "@/components/companies/CompanyHistory";
 import CompanyLedger from "@/components/companies/CompanyLedger";
+import CompanyRates from "@/components/companies/CompanyRates";
 import CompanySchedules from "@/components/companies/CompanySchedules";
 import RecordPaymentDialog from "@/components/billing/RecordPaymentDialog";
 
@@ -181,6 +182,7 @@ export default function CompanyDetailPage() {
       </div>
 
       <div className="mt-6 space-y-6">
+        <CompanyRates companyId={company.id} />
         <CompanySchedules
           companyId={company.id}
           canAdd={company.isActive}

@@ -53,7 +53,7 @@ export async function deleteFoodItem(req, res) {
   await prisma.$transaction(async (tx) => {
     const item = await tx.foodItem.findUnique({
       where: { id },
-      include: { _count: { select: { orderItems: true, invoiceItems: true, scheduleItems: true } } },
+      include: { companyRates: true, _count: { select: { orderItems: true, invoiceItems: true, scheduleItems: true } } },
     });
     if (!item) throw new AppError(404, "Menu item not found");
     const { _count, ...data } = item;

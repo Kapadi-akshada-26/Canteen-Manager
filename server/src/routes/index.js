@@ -4,6 +4,8 @@ import { requireAuth } from "../middleware/auth.js";
 import authRoutes from "../modules/auth/auth.routes.js";
 import companyRoutes from "../modules/companies/companies.routes.js";
 import companyHistoryRoutes from "../modules/companies/history.routes.js";
+import rateRoutes from "../modules/companies/rates.routes.js";
+import dailySheetRoutes from "../modules/daily-sheet/daily-sheet.routes.js";
 import exportRoutes from "../modules/export/export.routes.js";
 import foodItemRoutes from "../modules/food-items/food-items.routes.js";
 import menuImageRoutes from "../modules/food-items/menuImages.js";
@@ -30,8 +32,9 @@ router.use("/auth", authRoutes);
 router.use("/menu-images", menuImageRoutes);
 
 // Everything below requires a logged-in admin
-router.use("/companies", requireAuth, companyRoutes, companyHistoryRoutes, ledgerRoutes);
+router.use("/companies", requireAuth, companyRoutes, companyHistoryRoutes, ledgerRoutes, rateRoutes);
 router.use("/food-items", requireAuth, foodItemRoutes);
+router.use("/daily-sheet", requireAuth, dailySheetRoutes);
 router.use("/orders", requireAuth, orderRoutes);
 router.use("/invoices", requireAuth, invoiceRoutes);
 router.use("/payments", requireAuth, paymentRoutes);
