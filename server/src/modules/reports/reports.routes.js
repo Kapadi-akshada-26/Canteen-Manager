@@ -16,7 +16,7 @@ router.get("/", validate({ query: range }), async (req, res) => {
   const [sales, companies, items, outstanding, collected] = await Promise.all([
     r.salesOverTime(from, to, groupBy),
     r.companyRevenue(from, to),
-    r.topItems(from, to),
+    r.itemProfit(from, to),
     r.outstandingByCompany(),
     r.collections(from, to),
   ]);

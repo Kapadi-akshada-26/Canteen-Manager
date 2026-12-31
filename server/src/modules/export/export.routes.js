@@ -23,6 +23,9 @@ const rupees = column(Number, "#,##0.00", 14);
 const date = column(Date, "dd mmm yyyy", 13);
 const dateTime = column(Date, "dd mmm yyyy hh:mm", 19);
 
+// What an order line cost to make, or null if the item has no cost price
+const costOf = (item) => (item.unitCost ?? item.foodItem.costPrice)?.mul(item.quantity) ?? null;
+
 const company = { select: { name: true } };
 
 async function sheets() {
@@ -31,7 +34,7 @@ async function sheets() {
     prisma.foodItem.findMany({ orderBy: [{ category: "asc" }, { name: "asc" }] }),
     prisma.order.findMany({
       orderBy: [{ orderDate: "asc" }, { id: "asc" }],
-      include: { company, items: { orderBy: { id: "asc" } }, invoice: { select: { invoiceNumber: true } } },
+      include: { company, items: { orderBy: { id: "asc" }, include: { foodItem: { select: { costPrice: true } } } }, invoice: { select: { invoiceNumber: true } } },
     }),
     prisma.invoice.findMany({ orderBy: [{ invoiceDate: "asc" }, { id: "asc" }], include: { company } }),
     prisma.payment.findMany({
@@ -64,6 +67,7 @@ async function sheets() {
         text("Item", (f) => f.name, 30),
         text("Category", (f) => words(f.category)),
         rupees("Price", (f) => f.price),
+        rupees("Cost", (f) => f.costPrice),
         text("Status", (f) => (f.isActive ? "Active" : "Inactive"), 10),
       ],
     },
@@ -97,6 +101,8 @@ async function sheets() {
         number("Quantity", (i) => i.quantity),
         rupees("Price", (i) => i.unitPrice),
         rupees("Amount", (i) => i.lineTotal),
+        rupees("Cost", (i) => costOf(i)),
+        rupees("Profit", (i) => costOf(i) && i.lineTotal.sub(costOf(i))),
       ],
     },
     {

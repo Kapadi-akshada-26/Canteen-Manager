@@ -3,14 +3,16 @@ import { Link } from "react-router-dom";
 import { useFetch } from "@/hooks/useFetch";
 import { categoryLabel, formatCurrency, formatDate, methodLabel, todayISO } from "@/lib/format";
 import { NativeSelect } from "@/components/ui/native-select";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { EmptyState, ErrorState, LoadingState, PageHeader, StatCard } from "@/components/common";
 import { RankBarChart, TrendChart } from "@/components/charts/charts";
 import DateRangeFilter from "@/components/DateRangeFilter";
 
 const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 const PRESETS = {
+  today: { label: "Today", range: (t) => [t, t], groupBy: "day" },
+  yesterday: { label: "Yesterday", range: (t) => Array(2).fill(new Date(t.getFullYear(), t.getMonth(), t.getDate() - 1)), groupBy: "day" },
   thisMonth: { label: "This month", range: (t) => [new Date(t.getFullYear(), t.getMonth(), 1), t], groupBy: "day" },
   lastMonth: { label: "Last month", range: (t) => [new Date(t.getFullYear(), t.getMonth() - 1, 1), new Date(t.getFullYear(), t.getMonth(), 0)], groupBy: "day" },
   last3: { label: "Last 3 months", range: (t) => [new Date(t.getFullYear(), t.getMonth() - 2, 1), t], groupBy: "week" },
@@ -46,6 +48,10 @@ export default function ReportsPage() {
 
   const salesTotal = data?.sales.reduce((s, r) => s + Number(r.amount), 0) ?? 0;
   const orderCount = data?.sales.reduce((s, r) => s + r.orders, 0) ?? 0;
+  // Profit can only be worked out for items that have a cost price
+  const costed = data?.items.filter((i) => i.cost !== null) ?? [];
+  const sumOf = (key) => costed.reduce((s, i) => s + Number(i[key]), 0);
+  const withoutCost = (data?.items.length ?? 0) - costed.length;
   const collected = data?.collections.byMonth.reduce((s, r) => s + Number(r.amount), 0) ?? 0;
   const outstanding = data?.outstanding.reduce((s, r) => s + Number(r.outstanding), 0) ?? 0;
 
@@ -113,6 +119,58 @@ export default function ReportsPage() {
                 />
               )}
             </CardContent>
+          </Card>
+
+          <Card className="gap-0 pb-0">
+            <CardHeader className="pb-4">
+              <CardTitle>Items sold and profit</CardTitle>
+              <CardDescription>
+                All companies, before discounts and GST.
+                {withoutCost > 0 && (
+                  <>
+                    {" "}
+                    {withoutCost} item(s) have no cost price, so their profit is not counted. <Link to="/menu" className="underline">Add it on the Menu page</Link>.
+                  </>
+                )}
+              </CardDescription>
+            </CardHeader>
+            {data.items.length === 0 ? (
+              <EmptyState title="No items sold in these dates" />
+            ) : (
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Item</TableHead>
+                    <TableHead className="text-right">Qty sold</TableHead>
+                    <TableHead className="text-right">Sales</TableHead>
+                    <TableHead className="text-right">Cost</TableHead>
+                    <TableHead className="text-right">Profit</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {data.items.map((i) => (
+                    <TableRow key={i.foodItemId}>
+                      <TableCell className="font-medium">{i.name}</TableCell>
+                      <TableCell className="text-right tabular-nums">{i.quantity.toLocaleString("en-IN")}</TableCell>
+                      <TableCell className="text-right tabular-nums">{formatCurrency(i.amount)}</TableCell>
+                      <TableCell className="text-right tabular-nums text-muted-foreground">{i.cost === null ? "—" : formatCurrency(i.cost)}</TableCell>
+                      <TableCell className={`text-right font-medium tabular-nums ${Number(i.profit) < 0 ? "text-destructive" : ""}`}>
+                        {i.profit === null ? "—" : formatCurrency(i.profit)}
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+                <TableFooter>
+                  <TableRow>
+                    <TableCell>Total</TableCell>
+                    <TableCell className="text-right tabular-nums">{data.items.reduce((s, i) => s + i.quantity, 0).toLocaleString("en-IN")}</TableCell>
+                    <TableCell className="text-right tabular-nums">{formatCurrency(salesTotal)}</TableCell>
+                    <TableCell className="text-right tabular-nums">{costed.length ? formatCurrency(sumOf("cost")) : "—"}</TableCell>
+                    <TableCell className="text-right tabular-nums">{costed.length ? formatCurrency(sumOf("profit")) : "—"}</TableCell>
+                  </TableRow>
+                </TableFooter>
+              </Table>
+            )}
           </Card>
 
           <div className="grid gap-6 lg:grid-cols-2">
@@ -189,7 +247,7 @@ export default function ReportsPage() {
                       </TableRow>
                     </TableHeader>
                     <TableBody>
-                      {data.items.map((i) => (
+                      {data.items.slice(0, 10).map((i) => (
                         <TableRow key={i.foodItemId}>
                           <TableCell className="font-medium">{i.name}</TableCell>
                           <TableCell className="text-muted-foreground">{categoryLabel(i.category)}</TableCell>

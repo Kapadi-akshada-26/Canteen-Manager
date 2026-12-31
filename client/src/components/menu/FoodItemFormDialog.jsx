@@ -14,7 +14,7 @@ import { FieldError } from "@/components/common";
 import { FoodVisual } from "@/components/menu/FoodVisual";
 
 export default function FoodItemFormDialog({ open, onOpenChange, item, defaultCategory, onSaved }) {
-  const [form, setForm] = useState({ name: "", category: "BREAKFAST", price: "" });
+  const [form, setForm] = useState({ name: "", category: "BREAKFAST", price: "", costPrice: "" });
   const [errors, setErrors] = useState({});
   const [saving, setSaving] = useState(false);
   const [image, setImage] = useState(undefined); // undefined = unchanged, null = removed, text = new photo
@@ -26,8 +26,8 @@ export default function FoodItemFormDialog({ open, onOpenChange, item, defaultCa
     setImage(undefined);
     setForm(
       item
-        ? { name: item.name, category: item.category, price: String(item.price) }
-        : { name: "", category: defaultCategory || "BREAKFAST", price: "" },
+        ? { name: item.name, category: item.category, price: String(item.price), costPrice: item.costPrice === null ? "" : String(item.costPrice) }
+        : { name: "", category: defaultCategory || "BREAKFAST", price: "", costPrice: "" },
     );
   }, [open, item, defaultCategory]);
 
@@ -49,7 +49,7 @@ export default function FoodItemFormDialog({ open, onOpenChange, item, defaultCa
     e.preventDefault();
     setSaving(true);
     setErrors({});
-    const body = { ...form, image };
+    const body = { ...form, costPrice: form.costPrice === "" ? null : form.costPrice, image };
     try {
       const res = item ? await api.put(`/food-items/${item.id}`, body) : await api.post("/food-items", body);
       toast.success(item ? "Item updated" : "Item added");
@@ -108,6 +108,20 @@ export default function FoodItemFormDialog({ open, onOpenChange, item, defaultCa
                 aria-invalid={!!errors.price}
               />
               <FieldError message={errors.price} />
+            </div>
+            <div className="space-y-1.5 sm:col-span-2">
+              <Label htmlFor="f-cost">Cost to make one (₹)</Label>
+              <Input
+                id="f-cost"
+                type="number"
+                step="0.01"
+                min="0"
+                value={form.costPrice}
+                onChange={set("costPrice")}
+                aria-invalid={!!errors.costPrice}
+              />
+              <p className="text-xs text-muted-foreground">Used for profit in Reports. Never shown on bills.</p>
+              <FieldError message={errors.costPrice} />
             </div>
           </div>
           <div className="space-y-1.5">

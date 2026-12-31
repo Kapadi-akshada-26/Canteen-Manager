@@ -53,10 +53,11 @@ async function buildLines(tx, companyId, items, existing = null) {
     if (!saved && !food.isActive) throw new AppError(400, `"${food.name}" is inactive and cannot be ordered`);
 
     const unitPrice = saved && keepPrices ? saved.unitPrice : (rates.get(foodItemId) ?? food.price);
+    const unitCost = saved ? saved.unitCost : food.costPrice;
     const itemName = saved ? saved.itemName : food.name;
     const lineTotal = new Decimal(unitPrice).mul(quantity);
     total = total.add(lineTotal);
-    return { foodItemId, itemName, unitPrice, quantity, lineTotal };
+    return { foodItemId, itemName, unitPrice, unitCost, quantity, lineTotal };
   });
 
   return { lines, total };

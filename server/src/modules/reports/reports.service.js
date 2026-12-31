@@ -88,6 +88,28 @@ export async function topItems(from, to, limit = 10) {
     .slice(0, limit);
 }
 
+// Every item delivered in the range, with what it cost and earned (before discounts and GST).
+// cost and profit are null for an item whose cost was never entered.
+export async function itemProfit(from, to) {
+  const rows = await prisma.$queryRaw`
+    SELECT i.foodItemId, f.name, f.category,
+           SUM(i.quantity) AS quantity,
+           SUM(i.lineTotal) AS amount,
+           SUM(i.quantity * COALESCE(i.unitCost, f.costPrice)) AS cost,
+           SUM(CASE WHEN COALESCE(i.unitCost, f.costPrice) IS NULL THEN 1 ELSE 0 END) AS withoutCost
+    FROM OrderItem i
+    JOIN \`Order\` o ON o.id = i.orderId
+    JOIN FoodItem f ON f.id = i.foodItemId
+    WHERE o.status = 'DELIVERED' AND o.orderDate BETWEEN ${from} AND ${to}
+    GROUP BY i.foodItemId, f.name, f.category
+    ORDER BY quantity DESC, f.name`;
+  return rows.map((r) => {
+    const amount = new Decimal(r.amount);
+    const cost = Number(r.withoutCost) > 0 ? null : new Decimal(r.cost);
+    return { foodItemId: Number(r.foodItemId), name: r.name, category: r.category, quantity: Number(r.quantity), amount, cost, profit: cost && amount.sub(cost) };
+  });
+}
+
 // What each company owes right now: opening balance + invoices - payments
 export async function outstandingByCompany() {
   const [companies, inv, pay, open] = await Promise.all([
