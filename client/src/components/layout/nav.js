@@ -1,6 +1,7 @@
 import {
   LayoutDashboard,
   Building2,
+  Users,
   UtensilsCrossed,
   ClipboardList,
   FileText,
@@ -13,6 +14,7 @@ import {
 export const NAV_ITEMS = [
   { to: "/", label: "Dashboard", icon: LayoutDashboard },
   { to: "/companies", label: "Companies", icon: Building2 },
+  { to: "/customers", label: "Customers", icon: Users },
   { to: "/menu", label: "Menu", icon: UtensilsCrossed },
   { to: "/orders", label: "Orders", icon: ClipboardList },
   { to: "/billing", label: "Billing", icon: FileText },

@@ -48,7 +48,7 @@ In development the client forwards `/api` requests to the server, so no extra co
 | `npm run db:deploy` | Apply existing migrations (production) |
 | `npm run db:seed` | Create the admin from `ADMIN_*` in `.env` (skips if it exists) |
 | `npm run db:studio` | Browse the database in Prisma Studio |
-| `npm test` | Run the 68 API tests against a throw-away `TEST_DATABASE_URL` database (see DEPLOY.md) |
+| `npm test` | Run the 74 API tests against a throw-away `TEST_DATABASE_URL` database (see DEPLOY.md) |
 
 ## API
 
@@ -80,6 +80,12 @@ In development the client forwards `/api` requests to the server, so no extra co
 | GET / POST | `/api/invoices` | Bearer | List (`companyId`, `status`, `open`, `from`, `to`) / generate |
 | GET / DELETE | `/api/invoices/:id` | Bearer | Details / delete (only without payments; orders become unbilled) |
 | PUT | `/api/invoices/:id/discount` | Bearer | `{ discountType: "PERCENT" or "AMOUNT", discountValue, reason }`. Never below what is already paid |
+| GET / POST | `/api/customers` | Bearer | Credit (Udhari) customers with what each owes. Filters: `search`, `status` |
+| GET / PUT / DELETE | `/api/customers/:id` | Bearer | GET returns the full history with a running balance |
+| PATCH | `/api/customers/:id/status` | Bearer | `{ isActive }` |
+| POST | `/api/customers/:id/purchases` | Bearer | `{ purchaseDate, items: [{ foodItemId, quantity } or { name, price, quantity }], notes }` |
+| POST | `/api/customers/:id/payments` | Bearer | `{ paymentDate, amount, method, notes }` |
+| DELETE | `/api/customers/purchases/:id`, `/api/customers/payments/:id` | Bearer | Moves a wrong entry to the recycle bin |
 | GET / PUT | `/api/companies/:id/rates` | Bearer | The company's own prices. `{ rates: [{ foodItemId, price }] }`, `price: null` = menu price |
 | GET / POST | `/api/daily-sheet` | Bearer | One day for all companies. GET `?date=`; POST `{ date, entries: [{ companyId, mealSession, requestedDeliveryTime, items }] }` |
 | PUT | `/api/daily-sheet/columns` | Bearer | What each sheet column stands for: `{ columns: [{ name, foodItemId, mealSession }] }` |
@@ -115,6 +121,7 @@ See `server/prisma/schema.prisma`. Key rules:
 - **Prices**: an order line uses the company's own rate, or the menu price if it has none, and keeps that price for good. Changing a rate affects new orders only.
 - **Daily sheet**: each company and meal on it is one normal order. Saving again changes that order, so nothing is entered twice. Billed meals are locked.
 - **Profit** = sales minus the item's cost price, before discounts and GST. Each order line keeps the cost it had when entered; orders from before that use the first cost entered.
+- **Credit customers** have no bills. What they owe is the old balance plus purchases minus payments, worked out each time. Below zero means paid in advance. Their purchases count in sales and profit.
 - **Discounts** are a percentage or an amount, taken off the subtotal before GST. A company's usual percentage is filled in on each new invoice, and an invoice's discount can be changed later.
 - **GST is optional per invoice** (checkbox and rate), split equally into CGST and SGST.
 - **Payments** are divided over invoices by `PaymentAllocation` rows, usually just one (partial payments allowed, never more than what is due, enforced in one SQL statement so two payments at once can't overpay). An allocation without an invoice settles the opening balance.

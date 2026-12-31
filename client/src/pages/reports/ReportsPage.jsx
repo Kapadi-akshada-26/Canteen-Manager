@@ -47,6 +47,8 @@ export default function ReportsPage() {
   const { data, loading, error, reload } = useFetch(valid ? "/reports" : null, { from: range[0], to: range[1], groupBy });
 
   const salesTotal = data?.sales.reduce((s, r) => s + Number(r.amount), 0) ?? 0;
+  const customerSales = data?.sales.reduce((s, r) => s + Number(r.customerAmount), 0) ?? 0;
+  const companySales = salesTotal - customerSales;
   const orderCount = data?.sales.reduce((s, r) => s + r.orders, 0) ?? 0;
   // Profit can only be worked out for items that have a cost price
   const costed = data?.items.filter((i) => i.cost !== null) ?? [];
@@ -57,7 +59,7 @@ export default function ReportsPage() {
 
   return (
     <>
-      <PageHeader title="Reports" description="Sales count delivered orders by order date, before GST." />
+      <PageHeader title="Reports" description="Sales count delivered orders and credit customers' purchases by date, before GST." />
 
       <div className="mb-6 flex flex-col gap-3 rounded-xl border bg-card p-4 shadow-sm lg:flex-row lg:items-center">
         <NativeSelect className="lg:w-44" value={preset} onChange={(e) => choosePreset(e.target.value)} aria-label="Date range">
@@ -95,9 +97,9 @@ export default function ReportsPage() {
       ) : data ? (
         <div className="space-y-6">
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            <StatCard label="Sales" value={formatCurrency(salesTotal)} hint={`${orderCount} delivered order(s)`} />
-            <StatCard label="Average per order" value={formatCurrency(orderCount ? salesTotal / orderCount : 0)} />
-            <StatCard label="Payments collected" value={formatCurrency(collected)} hint="In the selected dates" />
+            <StatCard label="Sales" value={formatCurrency(salesTotal)} hint={`${orderCount} delivered order(s)${customerSales ? `, plus ${formatCurrency(customerSales)} from credit customers` : ""}`} />
+            <StatCard label="Average per order" value={formatCurrency(orderCount ? companySales / orderCount : 0)} />
+            <StatCard label="Payments collected" value={formatCurrency(collected)} hint="From companies, in the selected dates" />
             <StatCard label="Outstanding now" value={formatCurrency(outstanding)} hint="All companies, today" />
           </div>
 
@@ -107,7 +109,7 @@ export default function ReportsPage() {
             </CardHeader>
             <CardContent>
               {data.sales.length === 0 ? (
-                <EmptyState title="No delivered orders in these dates" />
+                <EmptyState title="No sales in these dates" />
               ) : (
                 <TrendChart
                   data={data.sales.map((s) => ({ ...s, amount: Number(s.amount) }))}
@@ -125,7 +127,7 @@ export default function ReportsPage() {
             <CardHeader className="pb-4">
               <CardTitle>Items sold and profit</CardTitle>
               <CardDescription>
-                All companies, before discounts and GST.
+                All companies and credit customers, before discounts and GST.
                 {withoutCost > 0 && (
                   <>
                     {" "}
@@ -149,7 +151,7 @@ export default function ReportsPage() {
                 </TableHeader>
                 <TableBody>
                   {data.items.map((i) => (
-                    <TableRow key={i.foodItemId}>
+                    <TableRow key={`${i.foodItemId}-${i.name}`}>
                       <TableCell className="font-medium">{i.name}</TableCell>
                       <TableCell className="text-right tabular-nums">{i.quantity.toLocaleString("en-IN")}</TableCell>
                       <TableCell className="text-right tabular-nums">{formatCurrency(i.amount)}</TableCell>
@@ -210,7 +212,7 @@ export default function ReportsPage() {
                           <TableCell className="text-right tabular-nums">{c.orders}</TableCell>
                           <TableCell className="text-right tabular-nums">{formatCurrency(c.amount)}</TableCell>
                           <TableCell className="text-right tabular-nums text-muted-foreground">
-                            {salesTotal ? `${((Number(c.amount) / salesTotal) * 100).toFixed(1)}%` : "—"}
+                            {companySales ? `${((Number(c.amount) / companySales) * 100).toFixed(1)}%` : "—"}
                           </TableCell>
                         </TableRow>
                       ))}
@@ -248,7 +250,7 @@ export default function ReportsPage() {
                     </TableHeader>
                     <TableBody>
                       {data.items.slice(0, 10).map((i) => (
-                        <TableRow key={i.foodItemId}>
+                        <TableRow key={`${i.foodItemId}-${i.name}`}>
                           <TableCell className="font-medium">{i.name}</TableCell>
                           <TableCell className="text-muted-foreground">{categoryLabel(i.category)}</TableCell>
                           <TableCell className="text-right tabular-nums">{i.quantity.toLocaleString("en-IN")}</TableCell>

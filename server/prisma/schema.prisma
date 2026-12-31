@@ -141,6 +141,7 @@ model FoodItem {
   orderItems    OrderItem[]
   invoiceItems  InvoiceItem[]
   scheduleItems RecurringOrderScheduleItem[]
+  purchaseItems CustomerPurchaseItem[]
   companyRates  CompanyRate[]
   sheetColumns  SheetColumn[]
 
@@ -395,6 +396,76 @@ model PaymentAllocation {
   @@index([invoiceId])
 }
 
+// A person who eats on credit (Udhari). There are no bills, only a running balance:
+// openingBalance + sum(purchases) - sum(payments). Below zero = paid in advance.
+model Customer {
+  id             Int      @id @default(autoincrement())
+  name           String   @db.VarChar(100)
+  phone          String?  @db.VarChar(20)
+  notes          String?  @db.Text
+  // What they already owed in the old notebook
+  openingBalance Decimal  @default(0) @db.Decimal(12, 2)
+  isActive       Boolean  @default(true)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  purchases CustomerPurchase[]
+  payments  CustomerPayment[]
+
+  @@index([name])
+}
+
+model CustomerPurchase {
+  id           Int      @id @default(autoincrement())
+  customerId   Int
+  purchaseDate DateTime @db.Date
+  totalAmount  Decimal  @db.Decimal(12, 2)
+  notes        String?  @db.VarChar(500)
+  createdBy    String   @db.VarChar(100)
+  createdAt    DateTime @default(now())
+
+  customer Customer               @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  items    CustomerPurchaseItem[]
+
+  @@index([customerId, purchaseDate])
+  @@index([purchaseDate])
+}
+
+model CustomerPurchaseItem {
+  id         Int      @id @default(autoincrement())
+  purchaseId Int
+  // null = typed in by hand, not on the menu
+  foodItemId Int?
+  // Snapshots, as on OrderItem
+  itemName   String   @db.VarChar(100)
+  unitPrice  Decimal  @db.Decimal(10, 2)
+  unitCost   Decimal? @db.Decimal(10, 2)
+  quantity   Int
+  lineTotal  Decimal  @db.Decimal(12, 2)
+
+  purchase CustomerPurchase @relation(fields: [purchaseId], references: [id], onDelete: Cascade)
+  foodItem FoodItem?        @relation(fields: [foodItemId], references: [id], onDelete: Restrict)
+
+  @@index([purchaseId])
+  @@index([foodItemId])
+}
+
+model CustomerPayment {
+  id          Int           @id @default(autoincrement())
+  customerId  Int
+  amount      Decimal       @db.Decimal(12, 2)
+  paymentDate DateTime      @db.Date
+  method      PaymentMethod
+  notes       String?       @db.VarChar(500)
+  createdBy   String        @db.VarChar(100)
+  createdAt   DateTime      @default(now())
+
+  customer Customer @relation(fields: [customerId], references: [id], onDelete: Restrict)
+
+  @@index([customerId, paymentDate])
+  @@index([paymentDate])
+}
+
 // The canteen's own details, printed on invoices. Always a single row with id 1.
 model BusinessSettings {
   id             Int      @id @default(1)
@@ -422,6 +493,9 @@ enum DeletedRecordType {
   PAYMENT
   COMPANY
   FOOD_ITEM
+  CUSTOMER
+  CUSTOMER_PURCHASE
+  CUSTOMER_PAYMENT
 }
 
 // The recycle bin. The record itself is really deleted, so no list, total or bill can include it by

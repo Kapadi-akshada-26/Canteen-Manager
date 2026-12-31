@@ -5,7 +5,7 @@ import { orderInclude } from "../orders/orders.service.js";
 import { recordChange } from "../orders/orderHistory.js";
 import { applyAllocations } from "../payments/payments.service.js";
 
-const MODEL = { INVOICE: "invoice", COMPANY: "company", FOOD_ITEM: "foodItem" };
+const MODEL = { INVOICE: "invoice", COMPANY: "company", FOOD_ITEM: "foodItem", CUSTOMER: "customer" };
 
 // Child rows without the parent's id, for a nested create
 const children = (rows, parentKey) => ({ create: rows.map(({ [parentKey]: _parent, ...row }) => row) });
@@ -84,6 +84,22 @@ const RESTORE = {
     await needs(tx, "INVOICE", allocations.map((a) => a.invoiceId));
     await applyAllocations(tx, payment.companyId, allocations);
     await tx.payment.create({ data: { ...payment, allocations: children(allocations, "paymentId") } });
+  },
+
+  async CUSTOMER(tx, customer) {
+    await tx.customer.create({ data: customer });
+  },
+
+  async CUSTOMER_PURCHASE(tx, { items, ...purchase }) {
+    await needs(tx, "CUSTOMER", [purchase.customerId]);
+    await needs(tx, "FOOD_ITEM", items.map((i) => i.foodItemId));
+    await tx.customerPurchase.create({ data: purchase });
+    await tx.customerPurchaseItem.createMany({ data: items });
+  },
+
+  async CUSTOMER_PAYMENT(tx, payment) {
+    await needs(tx, "CUSTOMER", [payment.customerId]);
+    await tx.customerPayment.create({ data: payment });
   },
 };
 
