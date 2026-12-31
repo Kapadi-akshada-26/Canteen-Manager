@@ -31,8 +31,12 @@ export async function updateFoodItem(req, res) {
   const { id } = req.valid.params;
   const { image, ...data } = req.valid.body;
   const item = await prisma.$transaction(async (tx) => {
-    const old = await tx.foodItem.findUnique({ where: { id }, select: { imageKey: true } });
+    const old = await tx.foodItem.findUnique({ where: { id }, select: { imageKey: true, costPrice: true } });
     if (!old) throw new AppError(404, "Menu item not found");
+    // Orders from before any cost was entered have used the old cost so far: keep it, so past profit doesn't change
+    if (old.costPrice !== null && data.costPrice !== undefined && !old.costPrice.equals(data.costPrice ?? -1)) {
+      await tx.orderItem.updateMany({ where: { foodItemId: id, unitCost: null }, data: { unitCost: old.costPrice } });
+    }
     return tx.foodItem.update({ where: { id }, data: { ...data, imageKey: await replaceImage(tx, old.imageKey, image) } });
   });
   res.json({ item });

@@ -48,7 +48,7 @@ In development the client forwards `/api` requests to the server, so no extra co
 | `npm run db:deploy` | Apply existing migrations (production) |
 | `npm run db:seed` | Create the admin from `ADMIN_*` in `.env` (skips if it exists) |
 | `npm run db:studio` | Browse the database in Prisma Studio |
-| `npm test` | Run the 67 API tests against a throw-away `TEST_DATABASE_URL` database (see DEPLOY.md) |
+| `npm test` | Run the 68 API tests against a throw-away `TEST_DATABASE_URL` database (see DEPLOY.md) |
 
 ## API
 
@@ -114,6 +114,7 @@ See `server/prisma/schema.prisma`. Key rules:
 - **Invoices** take only delivered orders in the period that are not billed yet. A late delivery can go on a second invoice for the same period without double billing.
 - **Prices**: an order line uses the company's own rate, or the menu price if it has none, and keeps that price for good. Changing a rate affects new orders only.
 - **Daily sheet**: each company and meal on it is one normal order. Saving again changes that order, so nothing is entered twice. Billed meals are locked.
+- **Profit** = sales minus the item's cost price, before discounts and GST. Each order line keeps the cost it had when entered; orders from before that use the first cost entered.
 - **Discounts** are a percentage or an amount, taken off the subtotal before GST. A company's usual percentage is filled in on each new invoice, and an invoice's discount can be changed later.
 - **GST is optional per invoice** (checkbox and rate), split equally into CGST and SGST.
 - **Payments** are divided over invoices by `PaymentAllocation` rows, usually just one (partial payments allowed, never more than what is due, enforced in one SQL statement so two payments at once can't overpay). An allocation without an invoice settles the opening balance.

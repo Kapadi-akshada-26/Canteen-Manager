@@ -110,3 +110,30 @@ test("dashboard cards: today's open orders, menu picks, top companies and invoic
   const after = await api.call("GET", "/dashboard");
   assert.ok(!after.body.queue.orders.some((x) => x.id === o.id), "cancelled orders leave the queue");
 });
+
+test("profit uses the cost each order had, and is left empty when no cost is known", async () => {
+  const lunch = (await api.call("POST", "/food-items", { name: `Thali ${sfx}`, category: "LUNCH", price: 80 })).body.item;
+  assert.equal(lunch.costPrice, null);
+  const setCost = (costPrice) => api.call("PUT", `/food-items/${lunch.id}`, { name: lunch.name, category: "LUNCH", price: 80, costPrice });
+  const sell = async (quantity) => {
+    const o = (await api.call("POST", "/orders", { companyId: co.id, orderDate: "2025-04-10", mealSession: "LUNCH", items: [{ foodItemId: lunch.id, quantity }] })).body.order;
+    await api.call("PATCH", `/orders/${o.id}/status`, { status: "DELIVERED" });
+    return o;
+  };
+  const row = async () => {
+    const i = (await api.call("GET", "/reports?from=2025-04-10&to=2025-04-10")).body.items.find((x) => x.foodItemId === lunch.id);
+    return [i.quantity, i.amount, i.cost, i.profit];
+  };
+
+  await sell(10);
+  assert.deepEqual(await row(), [10, "800", null, null]);
+  await setCost(50.5);
+  assert.deepEqual(await row(), [10, "800", "505", "295"], "a cost entered later counts for earlier orders");
+
+  const second = await sell(2); // 160, cost 101
+  await setCost(90);
+  await api.call("PUT", `/orders/${second.id}`, { companyId: co.id, orderDate: "2025-04-10", mealSession: "LUNCH", items: [{ foodItemId: lunch.id, quantity: 4 }], reason: "More people" });
+  const [quantity, amount, cost, profit] = await row();
+  assert.deepEqual([quantity, amount, cost, profit], [14, "1120", "707", "413"], "a new cost never changes earlier orders");
+  assert.equal((await setCost(-1)).status, 400);
+});
