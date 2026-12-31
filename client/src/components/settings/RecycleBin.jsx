@@ -61,7 +61,7 @@ export default function RecycleBin() {
     <Card className="mt-6 max-w-3xl">
       <CardHeader>
         <CardTitle>Recycle bin</CardTitle>
-        <CardDescription>Deleted orders, invoices, payments, companies and menu items. Only the owner can open it.</CardDescription>
+        <CardDescription>Deleted orders, invoices, payments, companies, menu items, customers and their entries. Only the owner can open it.</CardDescription>
       </CardHeader>
       <CardContent>
         {!data ? (

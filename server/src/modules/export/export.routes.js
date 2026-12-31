@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { Prisma } from "@prisma/client";
 import writeExcelFile from "write-excel-file/node";
 import { prisma } from "../../lib/prisma.js";
 import { businessDateString } from "../../utils/dates.js";
@@ -24,12 +25,12 @@ const date = column(Date, "dd mmm yyyy", 13);
 const dateTime = column(Date, "dd mmm yyyy hh:mm", 19);
 
 // What an order line cost to make, or null if the item has no cost price
-const costOf = (item) => (item.unitCost ?? item.foodItem.costPrice)?.mul(item.quantity) ?? null;
+const costOf = (item) => (item.unitCost ?? item.foodItem?.costPrice)?.mul(item.quantity) ?? null;
 
 const company = { select: { name: true } };
 
 async function sheets() {
-  const [companies, menu, orders, invoices, payments] = await Promise.all([
+  const [companies, menu, orders, invoices, payments, customers] = await Promise.all([
     prisma.company.findMany({ orderBy: { name: "asc" } }),
     prisma.foodItem.findMany({ orderBy: [{ category: "asc" }, { name: "asc" }] }),
     prisma.order.findMany({
@@ -41,7 +42,13 @@ async function sheets() {
       orderBy: [{ paymentDate: "asc" }, { id: "asc" }],
       include: { company, allocations: { orderBy: { id: "asc" }, include: { invoice: { select: { invoiceNumber: true } } } } },
     }),
+    prisma.customer.findMany({
+      orderBy: { name: "asc" },
+      include: { purchases: { include: { items: { include: { foodItem: { select: { costPrice: true } } } } } }, payments: true },
+    }),
   ]);
+  const total = (rows, key) => rows.reduce((sum, r) => sum.add(r[key]), new Prisma.Decimal(0));
+  const byDate = (key) => (a, b) => a[key] - b[key] || a.id - b.id;
 
   return [
     {
@@ -133,6 +140,48 @@ async function sheets() {
         text("Method", (p) => (p.method === "UPI" ? "UPI" : words(p.method)), 15),
         text("For", (p) => p.allocations.map((a) => a.invoice?.invoiceNumber ?? "Opening balance").join(", "), 24),
         text("Reference", (p) => p.reference),
+        text("Notes", (p) => p.notes, 30),
+      ],
+    },
+    {
+      sheet: "Credit customers",
+      objects: customers,
+      columns: [
+        text("Customer", (c) => c.name, 30),
+        text("Phone", (c) => c.phone, 16),
+        rupees("Old balance", (c) => c.openingBalance),
+        rupees("Purchases", (c) => total(c.purchases, "totalAmount")),
+        rupees("Paid", (c) => total(c.payments, "amount")),
+        rupees("Owes", (c) => c.openingBalance.add(total(c.purchases, "totalAmount")).sub(total(c.payments, "amount"))),
+        text("Status", (c) => (c.isActive ? "Active" : "Inactive"), 10),
+        text("Notes", (c) => c.notes, 30),
+      ],
+    },
+    {
+      sheet: "Customer purchases",
+      objects: customers
+        .flatMap((c) => c.purchases.map((p) => ({ ...p, customer: c })))
+        .sort(byDate("purchaseDate"))
+        .flatMap((p) => p.items.map((item) => ({ ...item, purchase: p }))),
+      columns: [
+        date("Date", (i) => i.purchase.purchaseDate),
+        text("Customer", (i) => i.purchase.customer.name, 30),
+        text("Item", (i) => i.itemName, 30),
+        number("Quantity", (i) => i.quantity),
+        rupees("Price", (i) => i.unitPrice),
+        rupees("Amount", (i) => i.lineTotal),
+        rupees("Cost", (i) => costOf(i)),
+        rupees("Profit", (i) => costOf(i) && i.lineTotal.sub(costOf(i))),
+      ],
+    },
+    {
+      sheet: "Customer payments",
+      objects: customers.flatMap((c) => c.payments.map((p) => ({ ...p, customer: c }))).sort(byDate("paymentDate")),
+      columns: [
+        date("Date", (p) => p.paymentDate),
+        text("Customer", (p) => p.customer.name, 30),
+        rupees("Amount", (p) => p.amount),
+        text("Method", (p) => (p.method === "UPI" ? "UPI" : words(p.method)), 15),
         text("Notes", (p) => p.notes, 30),
       ],
     },

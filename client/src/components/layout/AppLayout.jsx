@@ -10,7 +10,7 @@ const PILLS = NAV_ITEMS.filter((n) => n.inPills !== false);
 
 function NavPills({ className }) {
   return (
-    <nav className={cn("flex items-center gap-1 rounded-full bg-muted/80 p-1", className)} aria-label="Main">
+    <nav className={cn("flex items-center gap-1 rounded-full xl:gap-0.5 bg-muted/80 p-1", className)} aria-label="Main">
       {PILLS.map(({ to, label, icon: Icon }) => (
         <NavLink
           key={to}
@@ -18,7 +18,7 @@ function NavPills({ className }) {
           end={to === "/"}
           className={({ isActive }) =>
             cn(
-              "flex shrink-0 items-center gap-1.5 rounded-full px-3.5 py-1.5 text-sm font-medium whitespace-nowrap transition-all",
+              "flex shrink-0 items-center gap-1.5 rounded-full px-3.5 py-1.5 xl:px-2.5 text-sm font-medium whitespace-nowrap transition-all",
               isActive
                 ? "bg-white text-foreground shadow-[0_1px_3px_rgba(16,24,40,0.12)]"
                 : "text-muted-foreground hover:bg-white/60 hover:text-foreground",
@@ -67,7 +67,7 @@ function AccountMenu() {
         aria-haspopup="menu"
       >
         <span className="flex size-8 items-center justify-center rounded-full bg-brand-ink text-xs font-bold text-white">{initials}</span>
-        <span className="hidden max-w-36 truncate md:inline xl:hidden min-[1360px]:inline">{admin?.name}</span>
+        <span className="hidden max-w-36 truncate md:inline xl:hidden min-[1440px]:inline">{admin?.name}</span>
         <ChevronDown className="size-4 text-muted-foreground" />
       </button>
       {open && (

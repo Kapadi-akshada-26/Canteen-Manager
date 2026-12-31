@@ -12,7 +12,7 @@ router.get("/", async (_req, res) => {
   const monthFrom = monthStart(today);
   const chartFrom = addDays(today, -29);
 
-  const [todaySales, monthSales, activeCompanies, todayOrders, openInvoices, outstanding, daily, statusMonth, recentPayments, recentInvoices] =
+  const [todaySales, monthSales, activeCompanies, todayOrders, openInvoices, outstanding, daily, statusMonth, recentPayments, recentInvoices, creditToday, creditMonth] =
     await Promise.all([
       prisma.order.aggregate({ where: { status: "DELIVERED", orderDate: today }, _sum: { totalAmount: true }, _count: { _all: true } }),
       prisma.order.aggregate({ where: { status: "DELIVERED", orderDate: { gte: monthFrom, lte: today } }, _sum: { totalAmount: true } }),
@@ -28,6 +28,8 @@ router.get("/", async (_req, res) => {
       prisma.order.groupBy({ by: ["status"], where: { orderDate: { gte: monthFrom, lte: today } }, _count: { _all: true }, _sum: { totalAmount: true } }),
       prisma.payment.findMany({ orderBy: [{ createdAt: "desc" }], take: 8, include: { company: { select: { name: true } }, ...paymentInclude } }),
       prisma.invoice.findMany({ orderBy: [{ createdAt: "desc" }], take: 8, include: { company: { select: { name: true } } } }),
+      prisma.customerPurchase.aggregate({ where: { purchaseDate: today }, _sum: { totalAmount: true } }),
+      prisma.customerPurchase.aggregate({ where: { purchaseDate: { gte: monthFrom, lte: today } }, _sum: { totalAmount: true } }),
     ]);
 
   // Extra cards for the bento dashboard: this month's top companies, popular dishes,
@@ -121,9 +123,10 @@ router.get("/", async (_req, res) => {
 
   res.json({
     today: toISODate(today),
-    todaySales: todaySales._sum.totalAmount ?? new Decimal(0),
+    // Sales include what credit customers bought
+    todaySales: new Decimal(todaySales._sum.totalAmount ?? 0).add(creditToday._sum.totalAmount ?? 0),
     todayDelivered: todaySales._count._all,
-    monthSales: monthSales._sum.totalAmount ?? new Decimal(0),
+    monthSales: new Decimal(monthSales._sum.totalAmount ?? 0).add(creditMonth._sum.totalAmount ?? 0),
     activeCompanies,
     todayOrders: {
       total: Object.entries(todayCounts).filter(([s]) => s !== "CANCELLED").reduce((n, [, c]) => n + c, 0),

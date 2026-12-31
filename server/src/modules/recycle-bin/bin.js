@@ -1,6 +1,6 @@
 import { toISODate } from "../../utils/dates.js";
 
-export const RECORD_TYPES = ["ORDER", "INVOICE", "PAYMENT", "COMPANY", "FOOD_ITEM"];
+export const RECORD_TYPES = ["ORDER", "INVOICE", "PAYMENT", "COMPANY", "FOOD_ITEM", "CUSTOMER", "CUSTOMER_PURCHASE", "CUSTOMER_PAYMENT"];
 
 // For the summary texts: "₹1,250.00" and "05 Dec 2026"
 export const rupees = (d) => `₹${Number(d).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;

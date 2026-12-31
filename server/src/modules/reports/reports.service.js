@@ -1,36 +1,50 @@
 import { prisma } from "../../lib/prisma.js";
 import { Decimal } from "../../lib/money.js";
 
-// Sales = value of DELIVERED orders by order date (before GST). Cancelled/pending orders never count.
+// Company sales = value of DELIVERED orders by order date (before GST). Cancelled/pending orders never count.
 const delivered = (from, to) => ({ status: "DELIVERED", orderDate: { gte: from, lte: to } });
 
 const GROUP_EXPR = {
-  day: "DATE(o.orderDate)",
-  week: "DATE_SUB(o.orderDate, INTERVAL WEEKDAY(o.orderDate) DAY)", // Monday of the week
-  month: "DATE_FORMAT(o.orderDate, '%Y-%m-01')",
+  day: (col) => `DATE(${col})`,
+  week: (col) => `DATE_SUB(${col}, INTERVAL WEEKDAY(${col}) DAY)`, // Monday of the week
+  month: (col) => `DATE_FORMAT(${col}, '%Y-%m-01')`,
 };
 
+// Every period in the range, including ones with no sales, so charts don't draw lines across gaps.
+// amount = delivered orders + credit customers' purchases; customerAmount is the second part alone.
 export async function salesOverTime(from, to, groupBy) {
   const expr = GROUP_EXPR[groupBy]; // fixed whitelist above, never user text
-  const rows = await prisma.$queryRawUnsafe(
-    `SELECT ${expr} AS period, COUNT(*) AS orders, SUM(o.totalAmount) AS amount
-     FROM \`Order\` o
-     WHERE o.status = 'DELIVERED' AND o.orderDate BETWEEN ? AND ?
-     GROUP BY period ORDER BY period`,
-    from,
-    to,
-  );
-  const found = new Map(
-    rows.map((r) => [
-      typeof r.period === "string" ? r.period.slice(0, 10) : new Date(r.period).toISOString().slice(0, 10),
-      { orders: Number(r.orders), amount: new Decimal(r.amount ?? 0) },
-    ]),
-  );
-  // Every period in the range, including ones with no sales, so charts don't draw lines across gaps
-  return periodsBetween(from, to, groupBy).map((period) => ({
-    period,
-    ...(found.get(period) ?? { orders: 0, amount: new Decimal(0) }),
-  }));
+  const [orders, purchases] = await Promise.all([
+    prisma.$queryRawUnsafe(
+      `SELECT ${expr("o.orderDate")} AS period, COUNT(*) AS n, SUM(o.totalAmount) AS amount
+       FROM \`Order\` o
+       WHERE o.status = 'DELIVERED' AND o.orderDate BETWEEN ? AND ?
+       GROUP BY period`,
+      from,
+      to,
+    ),
+    prisma.$queryRawUnsafe(
+      `SELECT ${expr("p.purchaseDate")} AS period, COUNT(*) AS n, SUM(p.totalAmount) AS amount
+       FROM CustomerPurchase p
+       WHERE p.purchaseDate BETWEEN ? AND ?
+       GROUP BY period`,
+      from,
+      to,
+    ),
+  ]);
+  const byPeriod = (rows) =>
+    new Map(rows.map((r) => [typeof r.period === "string" ? r.period.slice(0, 10) : new Date(r.period).toISOString().slice(0, 10), r]));
+  const fromOrders = byPeriod(orders);
+  const fromCustomers = byPeriod(purchases);
+  return periodsBetween(from, to, groupBy).map((period) => {
+    const customerAmount = new Decimal(fromCustomers.get(period)?.amount ?? 0);
+    return {
+      period,
+      orders: Number(fromOrders.get(period)?.n ?? 0),
+      amount: new Decimal(fromOrders.get(period)?.amount ?? 0).add(customerAmount),
+      customerAmount,
+    };
+  });
 }
 
 // Start dates ("YYYY-MM-DD") of each day, week (Monday) or month between two dates
@@ -88,25 +102,38 @@ export async function topItems(from, to, limit = 10) {
     .slice(0, limit);
 }
 
-// Every item delivered in the range, with what it cost and earned (before discounts and GST).
-// cost and profit are null for an item whose cost was never entered.
+// Every item sold in the range, to companies and to credit customers, with what it cost and earned
+// (before discounts and GST). cost and profit are null for an item whose cost was never entered.
 export async function itemProfit(from, to) {
   const rows = await prisma.$queryRaw`
-    SELECT i.foodItemId, f.name, f.category,
-           SUM(i.quantity) AS quantity,
-           SUM(i.lineTotal) AS amount,
-           SUM(i.quantity * COALESCE(i.unitCost, f.costPrice)) AS cost,
-           SUM(CASE WHEN COALESCE(i.unitCost, f.costPrice) IS NULL THEN 1 ELSE 0 END) AS withoutCost
-    FROM OrderItem i
-    JOIN \`Order\` o ON o.id = i.orderId
-    JOIN FoodItem f ON f.id = i.foodItemId
-    WHERE o.status = 'DELIVERED' AND o.orderDate BETWEEN ${from} AND ${to}
-    GROUP BY i.foodItemId, f.name, f.category
-    ORDER BY quantity DESC, f.name`;
+    SELECT s.foodItemId, s.name, SUM(s.quantity) AS quantity, SUM(s.lineTotal) AS amount,
+           SUM(s.quantity * s.cost) AS cost,
+           SUM(CASE WHEN s.cost IS NULL THEN 1 ELSE 0 END) AS withoutCost
+    FROM (
+      SELECT i.foodItemId, f.name AS name, i.quantity, i.lineTotal, COALESCE(i.unitCost, f.costPrice) AS cost
+      FROM OrderItem i
+      JOIN \`Order\` o ON o.id = i.orderId
+      JOIN FoodItem f ON f.id = i.foodItemId
+      WHERE o.status = 'DELIVERED' AND o.orderDate BETWEEN ${from} AND ${to}
+      UNION ALL
+      SELECT i.foodItemId, COALESCE(f.name, i.itemName) AS name, i.quantity, i.lineTotal, COALESCE(i.unitCost, f.costPrice) AS cost
+      FROM CustomerPurchaseItem i
+      JOIN CustomerPurchase p ON p.id = i.purchaseId
+      LEFT JOIN FoodItem f ON f.id = i.foodItemId
+      WHERE p.purchaseDate BETWEEN ${from} AND ${to}
+    ) s
+    GROUP BY s.foodItemId, s.name
+    ORDER BY quantity DESC, s.name`;
+  const items = await prisma.foodItem.findMany({
+    where: { id: { in: rows.filter((r) => r.foodItemId !== null).map((r) => Number(r.foodItemId)) } },
+    select: { id: true, category: true },
+  });
+  const categories = new Map(items.map((i) => [i.id, i.category]));
   return rows.map((r) => {
     const amount = new Decimal(r.amount);
     const cost = Number(r.withoutCost) > 0 ? null : new Decimal(r.cost);
-    return { foodItemId: Number(r.foodItemId), name: r.name, category: r.category, quantity: Number(r.quantity), amount, cost, profit: cost && amount.sub(cost) };
+    const foodItemId = r.foodItemId === null ? null : Number(r.foodItemId); // null = typed in by hand
+    return { foodItemId, name: r.name, category: categories.get(foodItemId) ?? "OTHERS", quantity: Number(r.quantity), amount, cost, profit: cost && amount.sub(cost) };
   });
 }
 

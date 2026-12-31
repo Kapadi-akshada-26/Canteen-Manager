@@ -35,7 +35,9 @@ export async function updateFoodItem(req, res) {
     if (!old) throw new AppError(404, "Menu item not found");
     // Orders from before any cost was entered have used the old cost so far: keep it, so past profit doesn't change
     if (old.costPrice !== null && data.costPrice !== undefined && !old.costPrice.equals(data.costPrice ?? -1)) {
-      await tx.orderItem.updateMany({ where: { foodItemId: id, unitCost: null }, data: { unitCost: old.costPrice } });
+      const keep = { where: { foodItemId: id, unitCost: null }, data: { unitCost: old.costPrice } };
+      await tx.orderItem.updateMany(keep);
+      await tx.customerPurchaseItem.updateMany(keep);
     }
     return tx.foodItem.update({ where: { id }, data: { ...data, imageKey: await replaceImage(tx, old.imageKey, image) } });
   });
@@ -57,13 +59,13 @@ export async function deleteFoodItem(req, res) {
   await prisma.$transaction(async (tx) => {
     const item = await tx.foodItem.findUnique({
       where: { id },
-      include: { companyRates: true, _count: { select: { orderItems: true, invoiceItems: true, scheduleItems: true } } },
+      include: { companyRates: true, _count: { select: { orderItems: true, invoiceItems: true, scheduleItems: true, purchaseItems: true } } },
     });
     if (!item) throw new AppError(404, "Menu item not found");
     const { _count, ...data } = item;
-    const { orderItems, invoiceItems, scheduleItems } = _count;
-    if (orderItems + invoiceItems + scheduleItems > 0) {
-      throw new AppError(409, `${item.name} is used in orders, invoices or regular orders. Deactivate it instead.`);
+    const { orderItems, invoiceItems, scheduleItems, purchaseItems } = _count;
+    if (orderItems + invoiceItems + scheduleItems + purchaseItems > 0) {
+      throw new AppError(409, `${item.name} is used in orders, invoices, regular orders or customer purchases. Deactivate it instead.`);
     }
     await moveToBin(tx, {
       type: "FOOD_ITEM",

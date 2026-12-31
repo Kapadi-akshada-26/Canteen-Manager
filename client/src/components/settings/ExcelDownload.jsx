@@ -24,7 +24,7 @@ export default function ExcelDownload() {
     <Card className="mt-6 max-w-3xl">
       <CardHeader>
         <CardTitle>Your data in Excel</CardTitle>
-        <CardDescription>One file with a sheet each for companies, menu, orders, order items, bills and payments.</CardDescription>
+        <CardDescription>One file with a sheet each for companies, menu, orders, order items, bills, payments and credit customers.</CardDescription>
       </CardHeader>
       <CardContent>
         <Button variant="outline" disabled={busy} onClick={download}>
