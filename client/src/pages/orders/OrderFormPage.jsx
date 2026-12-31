@@ -29,6 +29,7 @@ export default function OrderFormPage() {
   const orderQ = useFetch(isEdit ? `/orders/${id}` : null);
 
   const [companyId, setCompanyId] = useState(searchParams.get("companyId") ?? "");
+  const ratesQ = useFetch(companyId ? `/companies/${companyId}/rates` : null);
   const [orderDate, setOrderDate] = useState(todayISO());
   const [mealSession, setMealSession] = useState("");
   const [placedAt, setPlacedAt] = useState(nowInIndia);
@@ -52,7 +53,7 @@ export default function OrderFormPage() {
     setLines(existing.items.map((i) => newLine(i.foodItemId, i.quantity)));
   }, [existing]);
 
-  // Items already on the order keep their saved price; new items use today's menu price
+  // Items already on the order keep their saved price; new items use the company's rate or the menu price
   const savedPrices = useMemo(
     () => new Map((existing?.items ?? []).map((i) => [String(i.foodItemId), i])),
     [existing],
@@ -60,7 +61,12 @@ export default function OrderFormPage() {
   const foods = useMemo(() => foodQ.data?.items ?? [], [foodQ.data]);
   const foodById = useMemo(() => new Map(foods.map((f) => [String(f.id), f])), [foods]);
 
-  const priceOf = (foodItemId) => savedPrices.get(foodItemId)?.unitPrice ?? foodById.get(foodItemId)?.price ?? 0;
+  const rates = useMemo(() => new Map((ratesQ.data?.items ?? []).map((i) => [String(i.id), i.companyPrice])), [ratesQ.data]);
+
+  // Saved prices belong to the order's company: moving the order to another one re-prices it
+  const sameCompany = String(existing?.companyId) === companyId;
+  const priceOf = (foodItemId) =>
+    (sameCompany ? savedPrices.get(foodItemId)?.unitPrice : null) ?? rates.get(foodItemId) ?? foodById.get(foodItemId)?.price ?? 0;
   const lineTotal = (l) => (l.foodItemId ? toPaise(priceOf(l.foodItemId)) * (Number(l.quantity) || 0) : 0);
   const totalPaise = lines.reduce((sum, l) => sum + lineTotal(l), 0);
 
@@ -137,7 +143,7 @@ export default function OrderFormPage() {
       </Link>
       <PageHeader
         title={isEdit ? `Edit ${existing?.orderNumber}` : "New order"}
-        description={isEdit ? "Items already on the order keep their original price." : "Prices are taken from the current menu."}
+        description={isEdit ? "Items already on the order keep their original price." : "Prices are the company's own rates, or the menu price if it has none."}
       />
 
       <form onSubmit={handleSubmit} className="grid gap-6 lg:grid-cols-3">

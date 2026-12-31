@@ -68,9 +68,22 @@ test("a discount after part payment settles the invoice, and never goes below wh
 
 test("a payment and a discount at the same moment can't take the total below what was paid", async () => {
   const inv = ok((await invoice({ discountType: "PERCENT", discountValue: 0 })).res).invoice;
-  await Promise.all([pay(inv, 1000), discount(inv, "AMOUNT", 100)]);
-  const now = ok(await api.call("GET", `/invoices/${inv.id}`)).invoice;
-  assert.ok(Number(now.amountPaid) <= Number(now.totalAmount), `${now.amountPaid} of ${now.totalAmount}`);
+  for (let i = 0; i < 15; i++) {
+    const [paid] = await Promise.all([pay(inv, 1000), discount(inv, "AMOUNT", 100)]);
+    const now = ok(await api.call("GET", `/invoices/${inv.id}`)).invoice;
+    assert.ok(Number(now.amountPaid) <= Number(now.totalAmount), `${now.amountPaid} of ${now.totalAmount}`);
+    if (paid.status === 201) ok(await api.call("DELETE", `/payments/${paid.body.payment.id}`, {}));
+    ok(await discount(inv, "AMOUNT", 0));
+  }
+});
+
+test("payments at the same moment can't pay an opening balance twice", async () => {
+  for (let i = 0; i < 5; i++) {
+    const c = ok(await api.call("POST", "/companies", { name: `Opening ${i} ${sfx}`, contactPerson: "A B", phone: "9999999999", openingBalance: 500 })).company;
+    const body = { companyId: c.id, invoiceId: null, amount: 400, paymentDate: "2026-12-01", method: "CASH" };
+    const all = await Promise.all([1, 2, 3].map(() => api.call("POST", "/payments", body)));
+    assert.equal(all.filter((r) => r.status === 201).length, 1, JSON.stringify(all.map((r) => r.body.message)));
+  }
 });
 
 test("all data downloads as an Excel file", async () => {

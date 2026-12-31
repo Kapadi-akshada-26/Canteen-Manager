@@ -48,7 +48,7 @@ In development the client forwards `/api` requests to the server, so no extra co
 | `npm run db:deploy` | Apply existing migrations (production) |
 | `npm run db:seed` | Create the admin from `ADMIN_*` in `.env` (skips if it exists) |
 | `npm run db:studio` | Browse the database in Prisma Studio |
-| `npm test` | Run the 57 API tests against a throw-away `TEST_DATABASE_URL` database (see DEPLOY.md) |
+| `npm test` | Run the 67 API tests against a throw-away `TEST_DATABASE_URL` database (see DEPLOY.md) |
 
 ## API
 
@@ -80,6 +80,12 @@ In development the client forwards `/api` requests to the server, so no extra co
 | GET / POST | `/api/invoices` | Bearer | List (`companyId`, `status`, `open`, `from`, `to`) / generate |
 | GET / DELETE | `/api/invoices/:id` | Bearer | Details / delete (only without payments; orders become unbilled) |
 | PUT | `/api/invoices/:id/discount` | Bearer | `{ discountType: "PERCENT" or "AMOUNT", discountValue, reason }`. Never below what is already paid |
+| GET / PUT | `/api/companies/:id/rates` | Bearer | The company's own prices. `{ rates: [{ foodItemId, price }] }`, `price: null` = menu price |
+| GET / POST | `/api/daily-sheet` | Bearer | One day for all companies. GET `?date=`; POST `{ date, entries: [{ companyId, mealSession, requestedDeliveryTime, items }] }` |
+| PUT | `/api/daily-sheet/columns` | Bearer | What each sheet column stands for: `{ columns: [{ name, foodItemId, mealSession }] }` |
+| POST | `/api/daily-sheet/read` | Bearer | Reads an uploaded `.xlsx` file (the file itself is the body). Saves nothing |
+| GET | `/api/daily-sheet/excel` | Bearer | The day's sheet as an Excel file (`?date=`) |
+| POST | `/api/daily-sheet/deliver` | Bearer | `{ date }`. Marks all open orders of the day delivered |
 | GET / POST | `/api/payments` | Bearer | List (`companyId`, `invoiceId`, `method`, `from`, `to`) / record, for one invoice (`invoiceId`) or split over several (`allocations`) |
 | DELETE | `/api/payments/:id` | Bearer | Remove a payment entered by mistake |
 | POST | `/api/recycle-bin/unlock` | Bearer | `{ password }` → `{ token }` for 15 minutes, sent as `X-Recycle-Bin-Token` |
@@ -106,6 +112,8 @@ See `server/prisma/schema.prisma`. Key rules:
 - **Price snapshot:** each order item stores the item name and unit price at order time, so menu price changes never change old orders or bills.
 - **No double billing:** an order has a single `invoiceId`. Once set, the order is billed and locked against edits and cancellation.
 - **Invoices** take only delivered orders in the period that are not billed yet. A late delivery can go on a second invoice for the same period without double billing.
+- **Prices**: an order line uses the company's own rate, or the menu price if it has none, and keeps that price for good. Changing a rate affects new orders only.
+- **Daily sheet**: each company and meal on it is one normal order. Saving again changes that order, so nothing is entered twice. Billed meals are locked.
 - **Discounts** are a percentage or an amount, taken off the subtotal before GST. A company's usual percentage is filled in on each new invoice, and an invoice's discount can be changed later.
 - **GST is optional per invoice** (checkbox and rate), split equally into CGST and SGST.
 - **Payments** are divided over invoices by `PaymentAllocation` rows, usually just one (partial payments allowed, never more than what is due, enforced in one SQL statement so two payments at once can't overpay). An allocation without an invoice settles the opening balance.

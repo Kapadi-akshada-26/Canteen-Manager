@@ -1,5 +1,5 @@
 import { Link, useSearchParams } from "react-router-dom";
-import { Plus, Search, Trash2, ChevronLeft, ChevronRight, Lock, X } from "lucide-react";
+import { Plus, Search, Table2, Trash2, ChevronLeft, ChevronRight, Lock, X } from "lucide-react";
 import { useState } from "react";
 import { useDebounced, useFetch } from "@/hooks/useFetch";
 import { DELIVERY_STATUSES, MEAL_SESSIONS, ORDER_STATUSES, formatCurrency, formatDate, mealLabel, periodFor, previousPeriod, todayISO } from "@/lib/format";
@@ -81,11 +81,18 @@ export default function OrdersPage() {
         title="Orders"
         description="Daily meal orders from companies."
         actions={
-          <Button asChild>
-            <Link to={params.get("companyId") ? `/orders/new?companyId=${params.get("companyId")}` : "/orders/new"}>
-              <Plus /> New order
-            </Link>
-          </Button>
+          <>
+            <Button variant="outline" asChild>
+              <Link to="/orders/sheet">
+                <Table2 /> Daily sheet
+              </Link>
+            </Button>
+            <Button asChild>
+              <Link to={params.get("companyId") ? `/orders/new?companyId=${params.get("companyId")}` : "/orders/new"}>
+                <Plus /> New order
+              </Link>
+            </Button>
+          </>
         }
       />
 

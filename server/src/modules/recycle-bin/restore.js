@@ -1,5 +1,5 @@
 import { Prisma } from "@prisma/client";
-import { prisma } from "../../lib/prisma.js";
+import { prisma, READ_LATEST } from "../../lib/prisma.js";
 import { AppError } from "../../utils/AppError.js";
 import { orderInclude } from "../orders/orders.service.js";
 import { recordChange } from "../orders/orderHistory.js";
@@ -22,22 +22,27 @@ async function needs(tx, type, ids) {
 }
 
 const RESTORE = {
-  async COMPANY(tx, { schedules, ...company }) {
+  // Records deleted before company rates existed have none
+  async COMPANY(tx, { schedules, rates = [], ...company }) {
     if (await tx.company.findUnique({ where: { name: company.name } })) {
       throw new AppError(409, `Another company is now called ${company.name}. Rename that one first.`);
     }
     await needs(tx, "FOOD_ITEM", schedules.flatMap((s) => s.items.map((i) => i.foodItemId)));
     await tx.company.create({ data: company });
+    const foods = new Set((await tx.foodItem.findMany({ select: { id: true } })).map((f) => f.id));
+    await tx.companyRate.createMany({ data: rates.filter((r) => foods.has(r.foodItemId)) });
     for (const { items, ...schedule } of schedules) {
       await tx.recurringOrderSchedule.create({ data: { ...schedule, items: children(items, "scheduleId") } });
     }
   },
 
-  async FOOD_ITEM(tx, item) {
+  async FOOD_ITEM(tx, { companyRates = [], ...item }) {
     if (await tx.foodItem.findFirst({ where: { name: item.name, category: item.category } })) {
       throw new AppError(409, `The menu already has another ${item.name} in this category. Rename that one first.`);
     }
     await tx.foodItem.create({ data: item });
+    const companies = new Set((await tx.company.findMany({ select: { id: true } })).map((c) => c.id));
+    await tx.companyRate.createMany({ data: companyRates.filter((r) => companies.has(r.companyId)) });
   },
 
   async ORDER(tx, { items, changes, ...order }, { deleted, restoredBy }) {
@@ -99,5 +104,5 @@ export async function restoreRecord(id, restoredBy) {
     if (count === 0) throw new AppError(409, `${deleted.label} was already restored`);
     await RESTORE[deleted.type](tx, deleted.data, { deleted, restoredBy });
     return deleted;
-  });
+  }, READ_LATEST);
 }

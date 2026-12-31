@@ -1,4 +1,4 @@
-import { prisma } from "../../lib/prisma.js";
+import { prisma, READ_LATEST } from "../../lib/prisma.js";
 import { nextSequence } from "../../lib/sequence.js";
 import { Decimal, invoiceStatus, round2, sum } from "../../lib/money.js";
 import { AppError } from "../../utils/AppError.js";
@@ -88,7 +88,7 @@ export async function buildDraft(db, { companyId, periodStart, periodEnd, gstEna
 export async function createInvoice({ invoiceDate, notes, ...params }) {
   return prisma.$transaction(async (tx) => {
     // Lock the orders first, so none can be edited between adding them up and billing them
-    await tx.$queryRaw`
+    const locked = await tx.$queryRaw`
       SELECT id FROM \`Order\`
       WHERE companyId = ${params.companyId} AND status = 'DELIVERED' AND invoiceId IS NULL
         AND orderDate BETWEEN ${params.periodStart} AND ${params.periodEnd}
@@ -96,6 +96,10 @@ export async function createInvoice({ invoiceDate, notes, ...params }) {
     const draft = await buildDraft(tx, params);
     if (draft.orders.length === 0) {
       throw new AppError(400, "No delivered, unbilled orders for this company in the chosen period");
+    }
+    const lockedIds = new Set(locked.map((o) => Number(o.id)));
+    if (draft.orders.some((o) => !lockedIds.has(o.id))) {
+      throw new AppError(409, "Some orders changed while the invoice was being created. Please try again.");
     }
 
     const year = invoiceDate.getUTCFullYear();
@@ -142,7 +146,7 @@ export async function createInvoice({ invoiceDate, notes, ...params }) {
     }
 
     return invoice;
-  });
+  }, READ_LATEST);
 }
 
 // Moves an invoice created by mistake to the recycle bin. Its orders become unbilled again.
@@ -196,5 +200,5 @@ export async function setDiscount(id, { discountType, discountValue, reason }, c
         discountAt: new Date(),
       },
     });
-  });
+  }, READ_LATEST);
 }

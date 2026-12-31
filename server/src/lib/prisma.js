@@ -31,3 +31,7 @@ export function createPrismaClient(databaseUrl = process.env.DATABASE_URL) {
 }
 
 export const prisma = createPrismaClient();
+
+// For transactions that lock a row and then read it or related rows. TiDB (the hosted database) otherwise
+// reads what was there when the transaction began, so it would miss a change it had just waited for.
+export const READ_LATEST = { isolationLevel: "ReadCommitted" };
